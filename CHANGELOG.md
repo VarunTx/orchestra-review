@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 — unreleased
+## 0.3.0 — 2026-11-30
 
 Found in the author's own `~/.claude/CLAUDE.md` after two weeks of the hook and `sync` running unattended:
 - **One mistake, one line.** Errors that get the same fix line are now one mistake, whatever their wording. `no matches found: a/*.md` and `no matches found: b/*.txt` used to be separate mistakes, so `sync` added the zsh-glob line a second time. Counting all wordings together also corrected a published result: the zsh-glob line had looked "stopped", but it is still happening (9 of 18 sessions that used a glob before it, 11 of 41 after).
