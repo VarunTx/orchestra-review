@@ -23,10 +23,18 @@ def holds(spec):
     return None
 
 
+def default_python():
+    """The `python3` an agent gets in a fresh shell. An active virtualenv or conda env is skipped: a hook that runs
+    inside one would otherwise see its packages and retire a line that is still true everywhere else."""
+    skip={os.path.normpath(os.path.join(os.environ[v],'bin')) for v in ('VIRTUAL_ENV','CONDA_PREFIX') if os.environ.get(v)}
+    path=os.pathsep.join(p for p in os.environ.get('PATH','').split(os.pathsep) if p and os.path.normpath(p) not in skip)
+    return shutil.which('python3',path=path) if skip else shutil.which('python3')
+
+
 def module_missing(name):
     """Asks the default `python3`, not this interpreter: that is the one agents call."""
     if name in _modules: return _modules[name]
-    python=shutil.which('python3')
+    python=default_python()
     if not python or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*',name): return None
     try:
         done=subprocess.run([python,'-c',f'import importlib.util,sys; sys.exit(0 if importlib.util.find_spec({name!r}) else 3)'],

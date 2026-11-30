@@ -1,0 +1,351 @@
+{
+ "dataset": "nebius/SWE-rebench-openhands-trajectories",
+ "runs": 67074,
+ "repositories": 1823,
+ "failed_calls": 386869,
+ "failures_with_cause": 196308,
+ "heldout_splits": 10,
+ "top_cause_share_of_repeated": 0.3699,
+ "table": [
+  {
+   "filter": "all causes",
+   "min_repos": 2,
+   "repeated_failures": 79511,
+   "eligible_failures": 196308,
+   "share_of_eligible": 0.405,
+   "share_of_all_failed_calls": 0.2055,
+   "heldout_share": {
+    "mean": 0.3422,
+    "min": 0.3363,
+    "max": 0.3477
+   },
+   "causes": 2852,
+   "runs_hit": 41370,
+   "share_of_runs": 0.6168,
+   "rule_covered_failures": 47152
+  },
+  {
+   "filter": "all causes",
+   "min_repos": 5,
+   "repeated_failures": 66375,
+   "eligible_failures": 196308,
+   "share_of_eligible": 0.3381,
+   "share_of_all_failed_calls": 0.1716,
+   "heldout_share": {
+    "mean": 0.3032,
+    "min": 0.2929,
+    "max": 0.3093
+   },
+   "causes": 724,
+   "runs_hit": 37713,
+   "share_of_runs": 0.5623,
+   "rule_covered_failures": 45381
+  },
+  {
+   "filter": "all causes",
+   "min_repos": 10,
+   "repeated_failures": 59910,
+   "eligible_failures": 196308,
+   "share_of_eligible": 0.3052,
+   "share_of_all_failed_calls": 0.1549,
+   "heldout_share": {
+    "mean": 0.2729,
+    "min": 0.2636,
+    "max": 0.2803
+   },
+   "causes": 315,
+   "runs_hit": 35596,
+   "share_of_runs": 0.5307,
+   "rule_covered_failures": 44285
+  },
+  {
+   "filter": "all causes",
+   "min_repos": 50,
+   "repeated_failures": 48016,
+   "eligible_failures": 196308,
+   "share_of_eligible": 0.2446,
+   "share_of_all_failed_calls": 0.1241,
+   "heldout_share": {
+    "mean": 0.2186,
+    "min": 0.2062,
+    "max": 0.2302
+   },
+   "causes": 45,
+   "runs_hit": 31096,
+   "share_of_runs": 0.4636,
+   "rule_covered_failures": 42449
+  },
+  {
+   "filter": "all causes",
+   "min_repos": 100,
+   "repeated_failures": 42820,
+   "eligible_failures": 196308,
+   "share_of_eligible": 0.2181,
+   "share_of_all_failed_calls": 0.1107,
+   "heldout_share": {
+    "mean": 0.2071,
+    "min": 0.1961,
+    "max": 0.2158
+   },
+   "causes": 12,
+   "runs_hit": 28633,
+   "share_of_runs": 0.4269,
+   "rule_covered_failures": 40538
+  },
+  {
+   "filter": "excluding generic code exceptions",
+   "min_repos": 2,
+   "repeated_failures": 63911,
+   "eligible_failures": 153656,
+   "share_of_eligible": 0.4159,
+   "share_of_all_failed_calls": 0.1652,
+   "heldout_share": {
+    "mean": 0.362,
+    "min": 0.352,
+    "max": 0.371
+   },
+   "causes": 1745,
+   "runs_hit": 36681,
+   "share_of_runs": 0.5469,
+   "rule_covered_failures": 45945
+  },
+  {
+   "filter": "excluding generic code exceptions",
+   "min_repos": 5,
+   "repeated_failures": 55063,
+   "eligible_failures": 153656,
+   "share_of_eligible": 0.3584,
+   "share_of_all_failed_calls": 0.1423,
+   "heldout_share": {
+    "mean": 0.3282,
+    "min": 0.3141,
+    "max": 0.3357
+   },
+   "causes": 443,
+   "runs_hit": 33742,
+   "share_of_runs": 0.5031,
+   "rule_covered_failures": 44174
+  },
+  {
+   "filter": "excluding generic code exceptions",
+   "min_repos": 10,
+   "repeated_failures": 50647,
+   "eligible_failures": 153656,
+   "share_of_eligible": 0.3296,
+   "share_of_all_failed_calls": 0.1309,
+   "heldout_share": {
+    "mean": 0.3018,
+    "min": 0.2892,
+    "max": 0.3123
+   },
+   "causes": 191,
+   "runs_hit": 32148,
+   "share_of_runs": 0.4793,
+   "rule_covered_failures": 43078
+  },
+  {
+   "filter": "excluding generic code exceptions",
+   "min_repos": 50,
+   "repeated_failures": 43086,
+   "eligible_failures": 153656,
+   "share_of_eligible": 0.2804,
+   "share_of_all_failed_calls": 0.1114,
+   "heldout_share": {
+    "mean": 0.2598,
+    "min": 0.2442,
+    "max": 0.2746
+   },
+   "causes": 28,
+   "runs_hit": 28966,
+   "share_of_runs": 0.4319,
+   "rule_covered_failures": 41242
+  },
+  {
+   "filter": "excluding generic code exceptions",
+   "min_repos": 100,
+   "repeated_failures": 39689,
+   "eligible_failures": 153656,
+   "share_of_eligible": 0.2583,
+   "share_of_all_failed_calls": 0.1026,
+   "heldout_share": {
+    "mean": 0.2526,
+    "min": 0.2374,
+    "max": 0.2653
+   },
+   "causes": 7,
+   "runs_hit": 27261,
+   "share_of_runs": 0.4064,
+   "rule_covered_failures": 39689
+  },
+  {
+   "filter": "excluding OpenHands-specific tool mistakes",
+   "min_repos": 2,
+   "repeated_failures": 37176,
+   "eligible_failures": 141917,
+   "share_of_eligible": 0.262,
+   "share_of_all_failed_calls": 0.0961,
+   "heldout_share": {
+    "mean": 0.1793,
+    "min": 0.1724,
+    "max": 0.1868
+   },
+   "causes": 2604,
+   "runs_hit": 23335,
+   "share_of_runs": 0.3479,
+   "rule_covered_failures": 4979
+  },
+  {
+   "filter": "excluding OpenHands-specific tool mistakes",
+   "min_repos": 5,
+   "repeated_failures": 24676,
+   "eligible_failures": 141917,
+   "share_of_eligible": 0.1739,
+   "share_of_all_failed_calls": 0.0638,
+   "heldout_share": {
+    "mean": 0.1283,
+    "min": 0.1225,
+    "max": 0.1328
+   },
+   "causes": 642,
+   "runs_hit": 16992,
+   "share_of_runs": 0.2533,
+   "rule_covered_failures": 3751
+  },
+  {
+   "filter": "excluding OpenHands-specific tool mistakes",
+   "min_repos": 10,
+   "repeated_failures": 18590,
+   "eligible_failures": 141917,
+   "share_of_eligible": 0.131,
+   "share_of_all_failed_calls": 0.0481,
+   "heldout_share": {
+    "mean": 0.089,
+    "min": 0.0853,
+    "max": 0.0919
+   },
+   "causes": 270,
+   "runs_hit": 13473,
+   "share_of_runs": 0.2009,
+   "rule_covered_failures": 3028
+  },
+  {
+   "filter": "excluding OpenHands-specific tool mistakes",
+   "min_repos": 50,
+   "repeated_failures": 7718,
+   "eligible_failures": 141917,
+   "share_of_eligible": 0.0544,
+   "share_of_all_failed_calls": 0.0199,
+   "heldout_share": {
+    "mean": 0.0248,
+    "min": 0.0226,
+    "max": 0.0263
+   },
+   "causes": 32,
+   "runs_hit": 6139,
+   "share_of_runs": 0.0915,
+   "rule_covered_failures": 2151
+  },
+  {
+   "filter": "excluding OpenHands-specific tool mistakes",
+   "min_repos": 100,
+   "repeated_failures": 3537,
+   "eligible_failures": 141917,
+   "share_of_eligible": 0.0249,
+   "share_of_all_failed_calls": 0.0091,
+   "heldout_share": {
+    "mean": 0.0145,
+    "min": 0.0109,
+    "max": 0.0199
+   },
+   "causes": 6,
+   "runs_hit": 2789,
+   "share_of_runs": 0.0416,
+   "rule_covered_failures": 1255
+  },
+  {
+   "filter": "excluding both",
+   "min_repos": 2,
+   "repeated_failures": 21576,
+   "eligible_failures": 99265,
+   "share_of_eligible": 0.2174,
+   "share_of_all_failed_calls": 0.0558,
+   "heldout_share": {
+    "mean": 0.1398,
+    "min": 0.1307,
+    "max": 0.1527
+   },
+   "causes": 1497,
+   "runs_hit": 14792,
+   "share_of_runs": 0.2205,
+   "rule_covered_failures": 3772
+  },
+  {
+   "filter": "excluding both",
+   "min_repos": 5,
+   "repeated_failures": 13364,
+   "eligible_failures": 99265,
+   "share_of_eligible": 0.1346,
+   "share_of_all_failed_calls": 0.0345,
+   "heldout_share": {
+    "mean": 0.0919,
+    "min": 0.0855,
+    "max": 0.0996
+   },
+   "causes": 361,
+   "runs_hit": 9864,
+   "share_of_runs": 0.1471,
+   "rule_covered_failures": 2544
+  },
+  {
+   "filter": "excluding both",
+   "min_repos": 10,
+   "repeated_failures": 9327,
+   "eligible_failures": 99265,
+   "share_of_eligible": 0.094,
+   "share_of_all_failed_calls": 0.0241,
+   "heldout_share": {
+    "mean": 0.0547,
+    "min": 0.0493,
+    "max": 0.0599
+   },
+   "causes": 146,
+   "runs_hit": 7260,
+   "share_of_runs": 0.1082,
+   "rule_covered_failures": 1821
+  },
+  {
+   "filter": "excluding both",
+   "min_repos": 50,
+   "repeated_failures": 2788,
+   "eligible_failures": 99265,
+   "share_of_eligible": 0.0281,
+   "share_of_all_failed_calls": 0.0072,
+   "heldout_share": {
+    "mean": 0.0052,
+    "min": 0.004,
+    "max": 0.0066
+   },
+   "causes": 15,
+   "runs_hit": 2418,
+   "share_of_runs": 0.036,
+   "rule_covered_failures": 944
+  },
+  {
+   "filter": "excluding both",
+   "min_repos": 100,
+   "repeated_failures": 406,
+   "eligible_failures": 99265,
+   "share_of_eligible": 0.0041,
+   "share_of_all_failed_calls": 0.001,
+   "heldout_share": {
+    "mean": 0.0021,
+    "min": 0.0,
+    "max": 0.0044
+   },
+   "causes": 1,
+   "runs_hit": 398,
+   "share_of_runs": 0.0059,
+   "rule_covered_failures": 406
+  }
+ ]
+}

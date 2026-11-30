@@ -74,17 +74,18 @@
       <div><dt>The fix</dt><dd>One line for your agent's instruction file, from a rule written for that kind of mistake. The command-line version can add it for you and block known mistakes live in Claude Code.</dd></div>
       <div><dt>Did it work</dt><dd>Lines added by <code>orchestra-review apply</code> carry a timestamp. The report counts only sessions that tried the same action, before and after, so a change of task can't pass for a cure.</dd></div>
     </dl>
-    <p class="research">In 67,074 public coding-agent runs across 1,823 repositories, 41% of failures with an identifiable cause repeated a mistake seen in another repository. <a href="https://github.com/VarunTx/orchestra-review/tree/main/research">Method and limits</a>.</p>
+    <p class="research">In 67,074 public coding-agent runs, nearly a third of failures could be predicted from other repositories: in repositories the analysis had never seen, 30% of failures had a cause already seen in 10 or more others. Most were about the agent's tools, not the code, and every agent has its own, so Orchestra Review learns yours from your logs. <a href="https://github.com/VarunTx/orchestra-review/tree/main/research">Method, every definition tried, and limits</a>.</p>
     <div class="cli">
-      <p>Want it in your terminal, with fixes added for you?</p>
-      <div class="cmd"><code id="install-command">pipx install orchestra-review</code><button type="button" data-copy="install-command">Copy</button></div>
+      <p>Want it in your terminal, with the fixes added for you and known mistakes blocked before they run?</p>
+      <div class="cmd"><code id="install-command">pipx install orchestra-review &amp;&amp; orchestra-review</code><button type="button" data-copy="install-command">Copy</button></div>
+      <p class="hint">Or without installing anything: <code>uvx orchestra-review</code>. Then <code>orchestra-review sync</code> adds the fix lines, and <code>orchestra-review hook install</code> blocks known mistakes live in Claude Code.</p>
     </div>
   </section>
 </main>
 
 <footer class="wrap foot">
-  <p>Built by <a href="https://varuntx.us">Varun Talari</a>. Open source under the MIT licence. Runs the same engine as <code>orchestra-review</code> 0.2.2 on PyPI.</p>
-  <p>No cookies and no trackers. The server counts page loads and finished reports, with no addresses and nothing from your logs.</p>
+  <p>Built by <a href="https://varuntx.us">Varun Talari</a>. Open source under the MIT licence. Runs the same engine as the <code>orchestra-review</code> command line, from its GitHub main branch.</p>
+  <p>No cookies and no trackers. The server counts page loads and finished reports of your own logs, with no addresses and nothing from your logs.</p>
 </footer>
 <script src="app.js"></script>
 </body>

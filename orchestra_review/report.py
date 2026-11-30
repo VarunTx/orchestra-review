@@ -2,11 +2,15 @@
 from collections import Counter
 from pathlib import Path
 
-from .detectors import by_signature,recurring
-from .fixes import exposure,fix_id,suggest
+from .detectors import by_signature,group
+from .fixes import exposure,family,fix_id,suggest
 from .instructions import global_files,governed,markers,measure
 from .redact import redact
 from .share import scrub
+from . import state as st
+from .sync import AUTO_MIN_SESSIONS
+
+FEW_SESSIONS=5  # below this, say so: a mistake needs two sessions to count as repeated
 
 
 def short(text,limit=110,public=False):
@@ -14,10 +18,28 @@ def short(text,limit=110,public=False):
     return text if len(text)<=limit else text[:limit-1]+'…'
 
 
+def mistakes(sessions,known=(),minimum=2):
+    """Repeated mistakes, most sessions first. Signatures that share a fix line are one mistake (see detectors.group)."""
+    signatures=by_signature(sessions)
+    groups=[g for g in group(signatures,family,lambda key:fix_id(key) in known) if len(g[1])>=minimum]
+    return sorted(groups,key=lambda g:(-len(g[1]),-sum(map(len,g[1].values()))))
+
+
 def build(sessions,top=10,model=None,model_url=None,instruction_files=(),public=False):
     """`public` scrubs paths, file names, URLs and emails from every quoted cause and example, for screenshots."""
     failed=sum(1 for s in sessions for x in s.steps if x.ok is False)
-    repeats=recurring(sessions)
+    paths=instruction_paths(sessions,instruction_files)
+    placed={}
+    for path in paths:
+        for fid,added in markers(path): placed.setdefault(fid,[]).append({'file':path.name if public else str(path),'added':added.strftime('%Y-%m-%d')})
+    repeats=mistakes(sessions,known=placed)
+    projects={(s.source,s.id):s.project for s in sessions}
+    rows=[]
+    for key,hits,members in repeats:
+        fix=suggest(key,hits,model,model_url,projects={projects.get(h) for h in hits})
+        ids={fix_id(k) for k in members}
+        rows.append(recurring_row(key,hits,fix,public,[p for i in ids for p in placed.get(i,[])]))
+    fixable=[r for r in rows if r['fix']['line']]
     times=[t for s in sessions for t in (s.started,s.ended) if t]
     return {
         'sessions':len(sessions),
@@ -26,17 +48,22 @@ def build(sessions,top=10,model=None,model_url=None,instruction_files=(),public=
         'steps':sum(len(s.steps) for s in sessions),'failed_steps':failed,
         'blocked_steps':sum(1 for s in sessions for x in s.steps if x.blocked),
         'skipped_lines':sum(s.skipped_lines for s in sessions),
-        'recurring_failed_steps':sum(len(v) for _,hits in repeats for v in hits.values()),
-        'recurring':[recurring_row(key,hits,suggest(key,hits,model,model_url),public) for key,hits in repeats[:top]],
-        'fixes_in_place':fixes_in_place(sessions,instruction_files,public),
+        'recurring_failed_steps':sum(len(v) for _,hits,_ in repeats for v in hits.values()),
+        'recurring_count':len(rows),
+        'fixable_count':len(fixable),
+        # Mistakes with a fix come first, up to `top`; at least three without one are shown after them.
+        'recurring':fixable[:top]+[r for r in rows if not r['fix']['line']][:max(top-len(fixable),3)],
+        'fixes_in_place':fixes_in_place(sessions,paths,public),
+        'since':since_last(),
     }
 
 
-def recurring_row(key,hits,fix,public=False):
+def recurring_row(key,hits,fix,public=False,in_place=()):
     first=next(iter(hits.values()))[0]
     return {'kind':key[0],'cause':short(key[1],160,public),'sessions':len(hits),'failed_steps':sum(map(len,hits.values())),
             # Commands can name hosts and projects, so a public report shows none.
-            'example':None if public else short(first.target,200),'fix':{'id':fix.id,'line':fix.line,'source':fix.source,'note':fix.note}}
+            'example':None if public else short(first.target,200),'fix':{'id':fix.id,'line':fix.line,'source':fix.source,'note':fix.note},
+            'in_place':list(in_place)}
 
 
 def instruction_paths(sessions,extra=()):
@@ -49,29 +76,49 @@ def instruction_paths(sessions,extra=()):
     return unique
 
 
-def fixes_in_place(sessions,extra=(),public=False):
+def fixes_in_place(sessions,paths,public=False):
+    """Before and after for every marked line. A line's mistake includes every signature that shares its fix line."""
     signatures=by_signature(sessions)
-    hits={fix_id(key):set(by_session) for key,by_session in signatures.items()}
-    keys={fix_id(key):key for key in signatures}
+    members={}
+    for key,hits,keys in group(signatures,family):
+        for k in keys: members[fix_id(k)]=(key,hits)
     rows=[]
-    for path in instruction_paths(sessions,extra):
+    for path in paths:
         for fid,added in markers(path):
-            tools={x.tool for steps in signatures[keys[fid]].values() for x in steps} if fid in keys else None
-            tried=exposure(keys[fid],tools) if fid in keys else None  # unknown when the mistake is absent from these logs
-            rows.append({'file':path.name if public else str(path),**measure(fid,added,governed(path,sessions),hits,tried)})
+            key,hits=members.get(fid,(None,{}))
+            tools={x.tool for steps in hits.values() for x in steps} if key else None
+            tried=exposure(key,tools) if key else None  # unknown when the mistake is absent from these logs
+            rows.append({'file':path.name if public else str(path),**measure(fid,added,governed(path,sessions),{fid:set(hits)},tried)})
     return rows
+
+
+def since_last():
+    """What the hook blocked since the last report, and in all."""
+    blocked=st.blocks();last=st.last_report()
+    recent=[b for b in blocked if last and b['at']>last]
+    return {'last_report':last,'blocked_since':len(recent),'blocked_total':len(blocked),
+            'first_block':blocked[0]['at'] if blocked else None,
+            'by_fix':dict(Counter(b.get('id') for b in (recent if last else blocked)))}
 
 
 def number(n):
     return f'{n:,}'
 
 
-def render(data):
-    if not data['sessions']: return 'No agent sessions found.'
+def plural(n,word,many=None):
+    return f"{number(n)} {word if n==1 else (many or word+'s')}"
+
+
+def render(data,hook_installed=None):
+    if not data['sessions']:
+        return ('No agent sessions found.\n'
+                'Orchestra Review reads the logs Claude Code (~/.claude/projects), Codex CLI (~/.codex/sessions) and '
+                'OpenCode keep on this computer.\nRun it again after a few agent sessions, or point it at another folder '
+                'with --claude-dir or --codex-dir.')
     out=[]
     period=f" · {data['period'][0][:10]} → {data['period'][1][:10]}" if data['period'] else ''
     sources=', '.join(f'{k} {v}' for k,v in sorted(data['by_source'].items()))
-    out.append(f"Orchestra Review — {data['sessions']} sessions ({sources}){period}")
+    out.append(f"Orchestra Review — {plural(data['sessions'],'session')} ({sources}){period}")
     failed,recurring_steps=data['failed_steps'],data['recurring_failed_steps']
     share=f" ({recurring_steps/failed:.0%})" if failed else ''
     out.append(f"{number(data['steps'])} tool calls · {number(failed)} failed · {number(recurring_steps)} of those repeat "
@@ -79,21 +126,61 @@ def render(data):
     notes=[f"{number(data['blocked_steps'])} blocked by permissions or the user, not counted as failures"]*bool(data['blocked_steps'])
     notes+=[f"skipped {number(data['skipped_lines'])} unreadable log lines"]*bool(data['skipped_lines'])
     if notes: out.append(' · '.join(notes))
+    since=data.get('since') or {}
+    if since.get('blocked_total'):
+        if since.get('last_report'):
+            out.append(f"Since your last report ({since['last_report'][:10]}): the hook stopped "
+                       f"{plural(since['blocked_since'],'call')} that would have repeated a known mistake "
+                       f"({number(since['blocked_total'])} since {since['first_block'][:10]}).")
+        else:
+            out.append(f"The hook has stopped {plural(since['blocked_total'],'call')} that would have repeated a known mistake "
+                       f"since {since['first_block'][:10]}.")
     out.append('')
-    if not data['recurring']: out.append('No mistake has repeated across sessions yet.')
-    else:
-        out.append('Mistakes your agent repeats')
-        for r in data['recurring']:
-            out.append(f"  {r['sessions']} sessions, {r['failed_steps']} failures — {short(r['cause'],100)}")
+    rows=data['recurring']
+    fixable=[r for r in rows if r['fix']['line']]
+    other=[r for r in rows if not r['fix']['line']]
+    if not rows:
+        out.append('No mistake has repeated across sessions yet.')
+        if data['sessions']<FEW_SESSIONS:
+            out.append(f"That's expected with {plural(data['sessions'],'session')}: a mistake counts once it happens in two. "
+                       'Run this again in a few days.')
+    if fixable:
+        todo=[r for r in fixable if not r['in_place']]
+        total=data.get('fixable_count',len(fixable))
+        out.append(f"Repeated mistakes with a one-line fix ({total}" + (f", top {len(fixable)}" if total>len(fixable) else '')
+                   + (f", {len(todo)} of these not applied yet)" if todo else ', all applied)'))
+        for r in fixable:
+            out.append(f"  {plural(r['sessions'],'session')}, {plural(r['failed_steps'],'failure')} — {short(r['cause'],100)}")
             if r['example']: out.append(f"    e.g. {short(r['example'],100)}")
-            fix=r['fix']
-            out.append(f"    fix [{fix['id']}, {fix['source']}]: {fix['line']}" if fix['line'] else f"    no fix: {fix['note']}")
-        if any(r['fix']['line'] for r in data['recurring']):
-            out.append('  Apply one with: orchestra-review apply <id> --to <instruction file>')
+            where=', '.join(f"{Path(p['file']).name} since {p['added']}" for p in r['in_place'])
+            out.append(f"    [{r['fix']['id']}] {r['fix']['line']}" + (f"  (in {where})" if where else ''))
+    if other:
+        if fixable: out.append('')
+        total=data.get('recurring_count',len(rows))-data.get('fixable_count',len(fixable))
+        out.append(f"Repeated without a rule ({total})" + (f", top {len(other)}:" if total>len(other) else ':'))
+        for r in other:
+            out.append(f"  {plural(r['sessions'],'session')}, {plural(r['failed_steps'],'failure')} — {short(r['cause'],100)}")
+            note=r['fix']['note'] or ''
+            if note and not note.startswith('no rule matches'): out.append(f'    {note}')
+        out.append('  A local model can draft lines for these: --model qwen3:4b (Ollama). Drafts are never applied automatically.')
+        if total>len(other): out.append(f"  See all: --top {data.get('recurring_count')}")
     if data['fixes_in_place']:
         out.append('')
         out.append('Fixes in place: sessions that hit the mistake / sessions that tried the action, before → after')
         for f in data['fixes_in_place']:
             side=lambda s:f"{s['hit']}/{s['tried']}" if s['tried'] is not None else f"{s['hit']}/{s['sessions']} (all sessions)"
-            out.append(f"  [{f['id']}] {f['added']} {Path(f['file']).name}: {side(f['before'])} → {side(f['after'])} — {f['verdict']}")
+            out.append(f"  [{f['id']}] {f['added'][:10]} {Path(f['file']).name}: {side(f['before'])} → {side(f['after'])} — {f['verdict']}")
+    steps=[]
+    todo=[r for r in fixable if not r['in_place']]
+    if any(r['sessions']>=AUTO_MIN_SESSIONS for r in todo):
+        steps.append(f"orchestra-review sync            add the fix lines for mistakes seen in {AUTO_MIN_SESSIONS}+ sessions to your agents' instruction files")
+    for r in [r for r in todo if r['sessions']<AUTO_MIN_SESSIONS][:3]:
+        steps.append(f"orchestra-review apply {r['fix']['id']} --to ~/.claude/CLAUDE.md   add one line yourself")
+    if hook_installed is False:
+        steps.append('orchestra-review hook install    Claude Code: block known mistakes before they run, and sync after each session')
+    if steps:
+        out.append('')
+        out.append('Next:')
+        out+=[f'  {s}' for s in steps]
+        out.append('  Any line can be removed again with: orchestra-review undo <id>')
     return '\n'.join(out)

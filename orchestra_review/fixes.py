@@ -5,6 +5,7 @@ So rules come first, and a drafted line is kept only if it names the cause and c
 from dataclasses import dataclass
 import hashlib
 import json
+from pathlib import Path
 import re
 import urllib.request
 
@@ -125,6 +126,43 @@ def shell_mentions(word):
     return lambda step:step.kind=='shell' and pattern.search(step.target) is not None
 
 
+def family(key):
+    """What makes two signatures the same mistake: the same rule line, or else the same signature."""
+    fix=rule_fix(key)
+    return ('line',fix.line) if fix else key
+
+
+def local_package(name,projects):
+    """Whether a module is the project's own code. "No module named X" inside project X means Python ran from the
+    wrong directory or interpreter, not that X is missing from the machine, so no machine-wide line is written."""
+    for project in projects:
+        if not project: continue
+        root=Path(project)
+        for base in (root,root/'src'):
+            if (base/name/'__init__.py').is_file() or (base/f'{name}.py').is_file(): return True
+    return False
+
+
+CD=re.compile(r'(?:^|&&|;|\()\s*cd\s+(?:"([^"]+)"|\'([^\']+)\'|([^\s;&|)]+))')
+
+
+def workdirs(hits):
+    """Directories the failing commands moved into with `cd`, which is where Python actually ran."""
+    found=set()
+    for steps in (hits or {}).values():
+        for step in steps:
+            for m in CD.finditer(step.target or ''):
+                folder=next(g for g in m.groups() if g)
+                if folder.startswith('/') or folder.startswith('~'): found.add(str(Path(folder).expanduser()))
+    return found
+
+
+def own_module(key,projects,hits=None):
+    rule,match=matching(key)
+    if not (rule and rule.name=='missing-python-module'): return False
+    return local_package(match[1].split('.')[0],{*projects,*workdirs(hits)})
+
+
 def rule_fix(key):
     rule,match=matching(key)
     return Fix(fix_id(key),rule.line(match,key[0]),'rule') if rule else None
@@ -200,7 +238,10 @@ CODE_BUG=re.compile(r'^(?:Traceback.*|[\w.]*(?:SyntaxError|IndentationError|Inde
                     r'NameError|ZeroDivisionError|AssertionError|RecursionError|UnboundLocalError)\b.*)$')
 
 
-def suggest(key,hits,model=None,url=None):
+def suggest(key,hits,model=None,url=None,projects=()):
+    if own_module(key,projects,hits):
+        return Fix(fix_id(key),None,'none',"this module is the project's own code: run Python from the project root or "
+                                           "its virtualenv; no machine-wide line is written")
     found=rule_fix(key)
     if found: return found
     if CODE_BUG.match(key[1]): return Fix(fix_id(key),None,'none','looks like a bug in the code being written, not a repeatable mistake')

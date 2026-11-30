@@ -41,3 +41,36 @@ def now():
 
 def log(state,action,fid,file=None,detail=None):
     state['log'].append({'at':now(),'action':action,'id':fid,'file':str(file) if file else None,'detail':detail})
+
+
+# What the hook has prevented, one JSON line per blocked call, so a report can say what orchestra-review saved.
+# Kept apart from state.json: the hook appends while a sync may be rewriting state.
+def record_block(fid):
+    try:
+        folder=home();folder.mkdir(parents=True,exist_ok=True)
+        with open(folder/'blocks.jsonl','a',encoding='utf-8') as out: out.write(json.dumps({'at':now(),'id':fid})+'\n')
+    except OSError: pass
+
+
+def blocks():
+    try: lines=(home()/'blocks.jsonl').read_text(encoding='utf-8').splitlines()
+    except OSError: return []
+    found=[]
+    for line in lines:
+        try: entry=json.loads(line)
+        except ValueError: continue
+        if isinstance(entry,dict) and isinstance(entry.get('at'),str): found.append(entry)
+    return found
+
+
+def last_report():
+    """When the report was last shown, so the next one can say what changed since."""
+    try: return (home()/'last-report').read_text(encoding='utf-8').strip() or None
+    except OSError: return None
+
+
+def mark_report():
+    try:
+        folder=home();folder.mkdir(parents=True,exist_ok=True)
+        (folder/'last-report').write_text(now()+'\n',encoding='utf-8')
+    except OSError: pass

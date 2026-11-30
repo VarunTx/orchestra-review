@@ -26,6 +26,7 @@ def decide(payload,state):
         spec=entry.get('fact')
         if not spec or not blocks(spec,tool,data): continue
         if holds(spec) is not True: continue  # the fact must be confirmed live, not assumed
+        st.record_block(fid)
         return {'hookSpecificOutput':{'hookEventName':'PreToolUse','permissionDecision':'deny',
                                       'permissionDecisionReason':reason({**entry,'id':fid})}}
     return None
@@ -43,7 +44,11 @@ def pre_tool_use(stdin=None,stdout=None):
 def session_end(collect):
     """Runs a sync over the logs. Changes go to the state log, and the next report shows them."""
     from .sync import sync
-    try: sync(collect())
+    from . import telemetry
+    try:
+        sessions=collect()
+        sync(sessions)
+        telemetry.maybe_ping({s.source for s in sessions},via='hook')
     except Exception as error:
         try:
             state=st.load();st.log(state,'session-end failed',None,None,type(error).__name__);st.save(state)
@@ -74,6 +79,12 @@ def install(settings):
         hooks[event]=[g for g in hooks.get(event,[]) if not ours(g)]+[group]
     settings.parent.mkdir(parents=True,exist_ok=True)
     settings.write_text(json.dumps(data,indent=2)+'\n',encoding='utf-8')
+
+
+def installed(settings):
+    try: data=json.loads(Path(settings).expanduser().read_text(encoding='utf-8'))
+    except (OSError,ValueError): return False
+    return any(ours(g) for groups in (data.get('hooks') or {}).values() if isinstance(groups,list) for g in groups if isinstance(g,dict))
 
 
 def uninstall(settings):

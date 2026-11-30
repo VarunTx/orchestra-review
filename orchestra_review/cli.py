@@ -1,4 +1,4 @@
-"""Find the mistakes your coding agents repeat across sessions. Nothing leaves this machine.
+"""Find the mistakes your coding agents repeat across sessions. Your logs never leave this machine.
 
 Reads Claude Code transcripts (~/.claude/projects), Codex CLI rollouts (~/.codex/sessions) and OpenCode
 sessions for the given project directories (default: the current directory).
@@ -9,7 +9,8 @@ sessions for the given project directories (default: the current directory).
   orchestra-review undo ID                 remove a line and never add it back automatically
   orchestra-review hook install            block known mistakes live in Claude Code, and sync when a session ends
   orchestra-review share > mine.json       counts and scrubbed causes only, safe to send to someone else
-  orchestra-review combine a.json b.json   which mistakes recur for how many people"""
+  orchestra-review combine a.json b.json   which mistakes recur for how many people
+  orchestra-review telemetry [on|off]      the weekly anonymous usage ping (no log content); see its status"""
 import argparse
 import importlib.metadata
 from datetime import datetime,timedelta,timezone
@@ -19,13 +20,12 @@ import re
 import sys
 
 from . import claude_code,codex,opencode
-from .detectors import recurring
-from .fixes import suggest
-from . import hooks,share
+from .fixes import fix_id,suggest
+from . import hooks,share,telemetry
 from . import state as st
 from .instructions import apply
 from .sync import record,sync,undo
-from .report import build,render
+from .report import build,mistakes,render
 
 
 def version():
@@ -74,6 +74,7 @@ def main(argv=None):
     if argv[:1]==['sync']: return sync_main(argv[1:])
     if argv[:1]==['undo']: return undo_main(argv[1:])
     if argv[:1]==['hook']: return hook_main(argv[1:])
+    if argv[:1]==['telemetry']: return telemetry_main(argv[1:])
     parser=argparse.ArgumentParser(prog='orchestra-review',description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--version',action='version',version=f'orchestra-review {version()}')
     sources(parser)
@@ -83,7 +84,12 @@ def main(argv=None):
     parser.add_argument('--public',action='store_true',help='scrub paths, file names, URLs and emails from the output, for screenshots')
     args=parser.parse_args(argv)
     data=build(collect(args),top=args.top,model=args.model,model_url=args.model_url,instruction_files=args.instructions,public=args.public)
-    print(json.dumps(data,indent=2) if args.json else render(data))
+    if args.json: print(json.dumps(data,indent=2))
+    else:
+        installed=hooks.installed(os.path.expanduser('~/.claude/settings.json')) if data['by_source'].get('claude-code') else None
+        print(render(data,hook_installed=installed))
+        st.mark_report()
+    telemetry.maybe_ping(data['by_source'])
     return 0
 
 
@@ -97,9 +103,11 @@ def apply_main(argv):
     sources(parser)
     args=parser.parse_args(argv)
     fixes,keys={},{}
-    for key,hits in recurring(collect(args)):
-        fix=suggest(key,hits,args.model,args.model_url)
-        fixes[fix.id]=fix;keys[fix.id]=key
+    sessions=collect(args)
+    projects={(s.source,s.id):s.project for s in sessions}
+    for key,hits,members in mistakes(sessions,known=set(st.load()['fixes'])):
+        fix=suggest(key,hits,args.model,args.model_url,projects={projects.get(h) for h in hits})
+        for member in members: fixes[fix_id(member)]=fix;keys[fix_id(member)]=key  # an id from any wording finds it
     chosen=[]
     for fid in args.ids:
         fix=fixes.get(fid)
@@ -123,11 +131,14 @@ def sync_main(argv):
     parser=argparse.ArgumentParser(prog='orchestra-review sync',description='Add rule-based lines for mistakes seen in 3 or more '
                                    'sessions, retire lines whose fact no longer holds, and respect lines you removed.')
     parser.add_argument('--dry-run',action='store_true',help='show what would change without writing anything')
+    parser.add_argument('--global-only',action='store_true',help="only write to each agent's global instruction file, never to a project's")
     sources(parser)
     args=parser.parse_args(argv)
-    changes=sync(collect(args),dry_run=args.dry_run)
+    sessions=collect(args)
+    changes=sync(sessions,dry_run=args.dry_run,global_only=args.global_only)
     for action,fid,path,detail in changes: print(f'{action:<16} [{fid}] {path}' + (f' — {detail}' if detail else ''))
     if not changes: print('Nothing to change.')
+    telemetry.maybe_ping({s.source for s in sessions})
     return 0
 
 
@@ -152,10 +163,21 @@ def hook_main(argv):
         hooks.install(args.settings)
         print(f'Installed the PreToolUse and SessionEnd hooks in {args.settings} (original saved as {args.settings}.bak).')
         print('Run `orchestra-review sync` once so the hook knows which mistakes to block.')
+        telemetry.maybe_ping({'claude-code'})
         return 0
     print('Removed the orchestra-review hooks.' if hooks.uninstall(args.settings) else 'No orchestra-review hooks were installed.')
     return 0
 
+
+
+def telemetry_main(argv):
+    parser=argparse.ArgumentParser(prog='orchestra-review telemetry',description=telemetry.__doc__,
+                                   formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('action',nargs='?',choices=['on','off','status'],default='status')
+    args=parser.parse_args(argv)
+    if args.action in ('on','off'): telemetry.set_enabled(args.action=='on')
+    print(f'telemetry: {telemetry.status()}')
+    return 0
 
 
 def share_main(argv):

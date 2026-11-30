@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0 — unreleased
+
+Found in the author's own `~/.claude/CLAUDE.md` after two weeks of the hook and `sync` running unattended:
+- **One mistake, one line.** Errors that get the same fix line are now one mistake, whatever their wording. `no matches found: a/*.md` and `no matches found: b/*.txt` used to be separate mistakes, so `sync` added the zsh-glob line a second time. Counting all wordings together also corrected a published result: the zsh-glob line had looked "stopped", but it is still happening (9 of 18 sessions that used a glob before it, 11 of 41 after).
+- **No flapping.** A retired line comes back only if the mistake happens again in a session that started after the retirement. A `docx` line had been retired ("now importable") and re-added seven minutes later, because importability depended on which virtualenv the check ran in. Module checks now also skip an active virtualenv or conda env.
+- **The project's own code is not a missing module.** "No module named X" inside a project that contains package X, or after `cd` into one, gets no machine-wide line.
+- JavaScript stack frames (`at <anonymous>:3:7`) are no longer counted as mistakes.
+
+First run:
+- The report leads with mistakes that have a fix, says which are already in place, and ends with the next command to run. Mistakes without a rule are summarised in a few lines.
+- Clear messages when no logs are found, or when there are too few sessions for anything to repeat yet.
+- **What the hook saved you.** Each blocked call is recorded locally (`~/.orchestra-review/blocks.jsonl`), and the report says how many calls the hook stopped since your last report.
+
+Usage count:
+- One anonymous ping a week, so the author can count users. It sends a random install id, the version, the OS family, which agents have logs, and whether it came from a command or the hook. It never sends log content, paths, commands, mistakes or fixes. The first run only shows a notice; pings start from the next run. Turn it off with `orchestra-review telemetry off`, `DO_NOT_TRACK=1` or `ORCHESTRA_REVIEW_TELEMETRY=0`. It is always off in CI.
+
+Research:
+- `research/sensitivity.py` recomputes the public-runs headline under stricter definitions and out of sample (held-out repositories). See `research/README.md`.
+
 ## 0.2.2 — 2026-11-17
 
 Found while setting it up on a real machine:
