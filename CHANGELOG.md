@@ -15,6 +15,13 @@ Randomized holdout (opt-in, Claude Code only):
 - `orchestra-review effect` compares the mistake rate when shown against withheld: Newcombe 95% interval for the difference, two-sided Fisher exact p-value, and "too few sessions" below 10 per group. It reports both sessions that tried the action (not purely random, see README) and all assigned sessions.
 - **Unverified:** the hook's input and output format were checked against the Claude Code hooks reference on 2026-11-30, but the hook has not been run inside Claude Code. The reference does not say that `session_id` matches the transcript file name, or whether subagents receive the added context.
 
+Archon workflow pack (unverified: written from Archon's documentation, not run by Archon):
+- [`archon/`](archon/) is a workflow pack for [Archon](https://github.com/coleam00/Archon), installed with `archon plugin add VarunTx/orchestra-review/archon`. `review-lessons` runs `sync --review`, asks which pending lessons to approve in a `multi_select` attention wait, approves only those and leaves the rest pending. `lesson-effect` prints `effect`. `.pack/pack.yaml` recommends a daily run.
+- Only the lesson line, id, rule name or "LLM draft", counts and target file (home written as `~`) go to Archon. The example error, the command and the output of `sync`, `pending` and `approve` do not.
+- Only lessons for `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md` are offered; project-file lessons stay with `orchestra-review pending`.
+- The pack pins `orchestra-review==0.4.0` in one place and runs it through `uv`; until 0.4.0 is on PyPI, set `ORCHESTRA_REVIEW_CMD` to an install of your own.
+- To do by hand: add the GitHub topic `archon-plugin` to the repository so the pack is listed on archon.diy.
+
 Model-drafted lessons (opt-in; not yet measured; no real model has been run):
 - `orchestra-review draft [--limit N] [--model ID] [--dry-run] [--retry]` asks a Claude model (default `claude-haiku-5-5`, your own `ANTHROPIC_API_KEY`) to draft a one-line lesson for recurring mistakes that no built-in rule covers. `--dry-run` prints the redacted evidence that would be sent and sends nothing. Evidence has credentials masked and URLs, email addresses, IP addresses, host names and absolute paths replaced by placeholders; relative paths and command arguments are not masked. `orchestra-review drafting on` lets `sync` draft too, but only when you run `sync` yourself: no hook ever contacts a model. Default: off.
 - **A draft is always a pending proposal,** in `auto` mode too, labelled as LLM-drafted with the model id and the evidence the model saw. `approve --all` skips drafted lines; each needs `approve <id>`. Once approved it is measured by the holdout and `effect` like any other lesson.

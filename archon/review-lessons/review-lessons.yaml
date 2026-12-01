@@ -1,0 +1,123 @@
+name: review-lessons
+description: "Propose lessons from your agent logs with Orchestra Review, ask which to approve, and write only those."
+nodes:
+  - id: list
+    script: list_pending
+    runtime: uv
+    timeout: 900000
+    output_format:
+      type: object
+      properties:
+        count:
+          type: integer
+        skipped:
+          type: integer
+        summary:
+          type: string
+        lessons:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              option:
+                type: string
+              line:
+                type: string
+              source:
+                type: string
+                enum:
+                  - built-in
+                  - llm
+              rule:
+                type: string
+              sessions:
+                type: integer
+              failures:
+                type: integer
+              targets:
+                type: array
+                items:
+                  type: string
+            required:
+              - id
+              - option
+              - line
+              - source
+              - rule
+              - sessions
+              - failures
+              - targets
+        options:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              label:
+                type: string
+              does:
+                type: string
+            required:
+              - id
+              - label
+              - does
+      required:
+        - count
+        - skipped
+        - summary
+        - lessons
+        - options
+
+  - id: choose
+    depends_on:
+      - list
+    when: "$list.output.count > '0'"
+    wait:
+      attention: >-
+        Orchestra Review: $list.output.summary
+
+        Choose the lessons to approve. Each approved lesson is written as one line to the file named with it
+        (your user-level CLAUDE.md or AGENTS.md), where every later agent session reads it. The rest stay
+        pending; nothing is rejected here.
+
+        A lesson marked [LLM draft] was written by a model, not by a built-in rule. It passed pattern checks
+        only, so read it as untrusted text.
+
+        Not shown here, for privacy: the example error and the command behind each lesson. To see them, run
+        `orchestra-review pending` in a terminal.
+      form: multi_select
+      options: "$list.output.options"
+
+  - id: approve
+    depends_on:
+      - list
+      - choose
+    script: approve_selected
+    runtime: uv
+    timeout: 900000
+    with:
+      decisions: $choose.output.decisions
+      lessons: $list.output.lessons
+    output_format:
+      type: object
+      properties:
+        approved:
+          type: array
+          items:
+            type: string
+        changed:
+          type: array
+          items:
+            type: string
+        left_pending:
+          type: integer
+        summary:
+          type: string
+      required:
+        - approved
+        - changed
+        - left_pending
+        - summary
