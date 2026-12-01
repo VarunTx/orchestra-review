@@ -5,7 +5,7 @@ An [Archon](https://github.com/coleam00/Archon) workflow pack with two workflows
 - **`review-lessons`** runs `orchestra-review sync --review` over your agent logs, then asks you in Archon's attention queue which of the proposed lessons to approve, and writes only those.
 - **`lesson-effect`** prints `orchestra-review effect`, the result of the randomized holdout. It asks nothing and never pauses.
 
-**Status: unverified.** This pack was written against Archon's documentation as it read on 2026-12-01 and has not been run by Archon. What was checked without Archon is listed [below](#what-was-checked).
+**Status: tested with Archon 0.17.2 from a checkout (`--workflow-source`), not yet installed with `archon plugin add`.** What was run and what is still unverified is listed [below](#what-was-checked).
 
 ## What you need
 
@@ -71,14 +71,20 @@ Without Archon, by `tests/test_archon_pack.py`:
 
 The workflow files were also read with a full YAML parser once, and gave the same result as the tests' own reader.
 
-Not checked, because it needs Archon:
+Run in Archon 0.17.2 on 2026-12-01, from this checkout with `--workflow-source`, `--no-worktree`, a temporary Claude config directory and Orchestra Review from source (`ORCHESTRA_REVIEW_CMD`), on one machine's real session logs:
 
-- that `archon plugin add` and `archon validate workflows` accept the pack;
-- that a script node finds `.shared/orchestra_glue.py` after install, and gets `INPUTS_DECISIONS` and `INPUTS_LESSONS` as JSON text;
-- that the `multi_select` wait accepts options read from `$list.output.options`, and that option ids may be up to 15 characters of this shape;
-- that a skipped `choose` also skips `approve`;
-- that a scheduled run has `uv`, `HOME` and `ORCHESTRA_REVIEW_CMD` in its environment;
-- anything about how the question looks in the console or in chat.
+- `archon validate workflows --workflow-source archon` reports both workflows valid with no warnings;
+- `review-lessons` paused with a `multi_select` question built from `$list.output.options`: four lessons with `lesson-` option ids plus `none`, a fifth lesson for a project file held back, and no command or error text shown;
+- answering with two lessons resumed the run, `approve` received `INPUTS_DECISIONS` and `INPUTS_LESSONS`, and exactly those two lines were written; answering `none` on a second run wrote nothing;
+- `lesson-effect` completed without pausing and printed the holdout report.
+
+Still unverified:
+
+- installing with `archon plugin add VarunTx/orchestra-review/archon` (needs the published repo) and running it as `VarunTx/orchestra-review:review-lessons`;
+- the default launch, `uv tool run --from orchestra-review==0.4.0`, until 0.4.0 is on PyPI;
+- runs in a worktree (the default) and scheduled runs through a binding, including whether a paused run holds the binding's slot;
+- that Archon's own Claude and Codex runs write session logs where Orchestra Review reads them (inferred from Archon's source, not observed);
+- how the question looks in the web console or in chat.
 
 ## For the index
 

@@ -1,7 +1,12 @@
 name: lesson-effect
 description: "Report what Orchestra Review's randomized holdout shows for each lesson. Asks nothing and never pauses."
+display:
+  label: Lesson effect report
+  short: Lesson effect
 nodes:
   - id: report
+    display:
+      label: Report the holdout result
     script: effect_report
     runtime: uv
     timeout: 900000

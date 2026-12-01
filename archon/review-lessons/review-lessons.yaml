@@ -1,7 +1,13 @@
 name: review-lessons
 description: "Propose lessons from your agent logs with Orchestra Review, ask which to approve, and write only those."
+display:
+  label: Review agent lessons
+  short: Review lessons
+  blurb: "Finds the mistakes your agents repeat, asks which proposed lessons to approve, and writes only those."
 nodes:
   - id: list
+    display:
+      label: Find proposed lessons
     script: list_pending
     runtime: uv
     timeout: 900000
@@ -72,6 +78,8 @@ nodes:
         - options
 
   - id: choose
+    display:
+      label: Choose lessons to approve
     depends_on:
       - list
     when: "$list.output.count > '0'"
@@ -92,6 +100,8 @@ nodes:
       options: "$list.output.options"
 
   - id: approve
+    display:
+      label: Write approved lessons
     depends_on:
       - list
       - choose

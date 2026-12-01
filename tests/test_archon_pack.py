@@ -209,7 +209,7 @@ def test_a_failing_command_fails_the_node_without_quoting_its_output(tmp_path):
 # --- structure: the manifest, the workflows and the recommended binding ---
 
 MANIFEST_KEYS={'schemaVersion','kind','name','description','compatibility','entrypoints','skill','document'}
-NODE_KEYS={'id','script','runtime','deps','timeout','on_timeout','depends_on','when','trigger_rule','output_format','with','wait','retry'}
+NODE_KEYS={'id','script','runtime','deps','timeout','on_timeout','depends_on','when','trigger_rule','output_format','with','wait','retry','display'}  # display: node-field table in the workflow-language reference
 WAIT_OUTPUT={'message':{'text'},'approval':{'decision','text'},'select':{'decision','text'},'multi_select':{'decisions','text'}}
 REFERENCE=re.compile(r'\$([A-Za-z][\w-]*)\.output((?:\.[A-Za-z_]\w*)*)')
 
@@ -251,7 +251,10 @@ def test_each_entrypoint_is_a_folder_with_exactly_one_yaml():
 @pytest.mark.parametrize('name',sorted(workflows))
 def test_workflow_structure(name):
     path,flow=workflows[name]
-    assert set(flow)=={'name','description','nodes'} and flow['name']==name  # bindings name a workflow by its `name:`
+    # `display` is optional reader-facing text (workflow-language reference, workflow fields); Archon's validator
+    # warns without it once a binding puts the workflow in flow.
+    assert {'name','description','nodes'}<=set(flow)<={'name','description','nodes','display'} and flow['name']==name  # bindings name a workflow by its `name:`
+    assert flow.get('display',{}).get('label'),'a display.label keeps `archon validate` free of display warnings'
     nodes={n['id']:n for n in flow['nodes']}
     assert len(nodes)==len(flow['nodes']) and all(KEBAB.fullmatch(i) and i!='INPUTS' for i in nodes)
     before=set()
