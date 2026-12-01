@@ -167,6 +167,7 @@ def render(data,hook_installed=None):
             note=r['fix']['note'] or ''
             if note and not note.startswith('no rule matches'): out.append(f'    {note}')
         out.append('  A local model can draft lines for these: --model qwen3:4b (Ollama). Drafts are never applied automatically.')
+        out.append('  Or, opt-in, a Claude model: orchestra-review draft --dry-run shows what would be sent. Drafts are proposals only.')
         if total>len(other): out.append(f"  See all: --top {data.get('recurring_count')}")
     if data['fixes_in_place']:
         out.append('')

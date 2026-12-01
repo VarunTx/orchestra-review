@@ -1,4 +1,5 @@
-"""Find the mistakes your coding agents repeat across sessions. Your logs never leave this machine.
+"""Find the mistakes your coding agents repeat across sessions. Your logs never leave this machine, unless you
+ask a model to draft a line (`draft`, or `--model` for a local one): then the redacted evidence for it is sent.
 
 Reads Claude Code transcripts (~/.claude/projects), Codex CLI rollouts (~/.codex/sessions) and OpenCode
 sessions for the given project directories (default: the current directory).
@@ -9,6 +10,9 @@ sessions for the given project directories (default: the current directory).
   orchestra-review pending                 the proposed lines waiting for your review, with their evidence
   orchestra-review approve ID|--all        write a proposed line; reject ID drops it
   orchestra-review mode [review|auto]      review (default for new installs) or let sync write lines itself
+  orchestra-review draft --dry-run         opt-in: what a Claude model would be sent to draft lessons no rule covers
+  orchestra-review draft                   send it (needs $ANTHROPIC_API_KEY); drafts are proposals, never written unasked
+  orchestra-review drafting [on|off]       let `sync` draft too when you run it yourself (default off; never from a hook)
   orchestra-review undo ID                 remove a line and never add it back automatically
   orchestra-review hook install            block known mistakes live in Claude Code, and sync when a session ends
   orchestra-review holdout enable          opt-in: withhold each lesson from some sessions at random, to measure it
@@ -26,7 +30,7 @@ import sys
 
 from . import claude_code,codex,opencode
 from .fixes import fix_id,suggest
-from . import effect,holdout,hooks,share,telemetry
+from . import drafts,effect,holdout,hooks,share,telemetry
 from . import state as st
 from .instructions import apply,global_files,norm
 from .sync import approve,covered,place,record,reject,sync,undo
@@ -59,7 +63,7 @@ def collect(args):
     return [s for s in sessions if s.steps]
 
 
-def sources(parser):
+def sources(parser,local_model=True):
     parser.add_argument('--source',choices=['all','claude-code','codex','opencode'],default='all')
     parser.add_argument('--since',type=since,default=None,help='only sessions active within this window, such as 30d (default: all)')
     parser.add_argument('--claude-dir',default=claude_code.default_root(),help='Claude Code projects directory')
@@ -67,6 +71,7 @@ def sources(parser):
     parser.add_argument('--opencode-project',action='append',help='project directory whose OpenCode sessions to read; repeatable')
     parser.add_argument('--opencode-export',action='append',default=[],help='OpenCode export file or directory of them; repeatable')
     parser.add_argument('--session',help='only sessions whose id starts with this')
+    if not local_model: return
     parser.add_argument('--model',help='local Ollama model that drafts a line when no rule matches, such as qwen3:4b')
     parser.add_argument('--model-url',default=os.environ.get('OLLAMA_HOST','http://127.0.0.1:11434'))
 
@@ -80,7 +85,7 @@ def main(argv=None):
     argv=sys.argv[1:] if argv is None else argv
     commands={'apply':apply_main,'share':share_main,'combine':combine_main,'sync':sync_main,'undo':undo_main,'hook':hook_main,
               'telemetry':telemetry_main,'pending':pending_main,'approve':approve_main,'reject':reject_main,'mode':mode_main,
-              'holdout':holdout_main,'effect':effect_main}
+              'holdout':holdout_main,'effect':effect_main,'draft':draft_main,'drafting':drafting_main}
     if argv[:1] and argv[0] in commands: return commands[argv[0]](argv[1:])
     parser=argparse.ArgumentParser(prog='orchestra-review',description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--version',action='version',version=f'orchestra-review {version()}')
@@ -157,6 +162,13 @@ def sync_main(argv):
     changes=sync(sessions,state,dry_run=args.dry_run,global_only=args.global_only,mode=args.mode)
     for action,fid,path,detail in changes: print(f'{action:<16} [{fid}] {path}' + (f' — {detail}' if detail else ''))
     if not changes: print('Nothing to change.')
+    if drafts.enabled(state):  # only here, where a person ran sync: the SessionEnd hook calls sync() and never drafts
+        cfg=drafts.config(state)
+        try:
+            rows,left=drafts.run(sessions,state,limit=cfg.get('limit',drafts.DEFAULT_LIMIT),dry_run=args.dry_run,global_only=args.global_only)
+            if rows: print('Drafting is on:\n'+drafts.render(rows,left,args.dry_run))
+            if not args.dry_run: st.save(state)
+        except drafts.DraftError as error: print(f'Drafting is on, but no draft was made: {error}',file=sys.stderr)
     waiting=len(state['pending'])
     if waiting: print(f"{waiting} proposed {'line is' if waiting==1 else 'lines are'} waiting: orchestra-review pending")
     if origin=='legacy':
@@ -202,33 +214,73 @@ def hook_main(argv):
 def pending_main(argv):
     parser=argparse.ArgumentParser(prog='orchestra-review pending',description='Proposed lines waiting for review, with their evidence.')
     parser.add_argument('--json',action='store_true')
+    parser.add_argument('--all',action='store_true',help='also list model drafts that did not become a proposal: rejected by the guardrails, declined or failed')
     args=parser.parse_args(argv)
-    pending=st.load()['pending']
-    if args.json: print(json.dumps(pending,indent=2));return 0
-    if not pending: print('Nothing is waiting for review.');return 0
+    state=st.load();pending=state['pending']
+    if args.json: print(json.dumps({'pending':pending,'drafts':state['drafts']} if args.all else pending,indent=2));return 0
+    if args.all and state['drafts']:
+        show_pending(pending) if pending else print('Nothing is waiting for review.')
+        show_drafts(state['drafts']);return 0
+    if not pending: print('Nothing is waiting for review.')
+    else: show_pending(pending)
+    if state['drafts']: print(f"\n{len(state['drafts'])} model draft(s) did not become a proposal (rejected, declined or failed): orchestra-review pending --all")
+    return 0
+
+
+def show_pending(pending):
     print(f"{len(pending)} proposed {'line' if len(pending)==1 else 'lines'}. Nothing is written until you approve it.")
     day=lambda value:(value or 'unknown')[:10]
     for fid,p in pending.items():
         print(f"\n[{fid}] {p['line']}")
+        if p.get('source')=='llm':
+            print(f"  LLM-DRAFTED by {p.get('model')}, not a built-in rule. It passed pattern checks only; read it as untrusted text.")
+            if p.get('forced'): print(f"  FORCED past the guardrails, which rejected it: {'; '.join(p.get('guardrail_reasons') or [])}")
+            saw=p.get('model_saw') or {}
+            print(f"  the model's claims (unchecked): applies when: {p.get('applies_when')} · why: {p.get('rationale')} · confidence: {p.get('confidence')}")
+            print(f"  the model saw: {json.dumps({k:saw.get(k) for k in ('error','examples','sessions','failures','agents','os')})}")
         print(f"  rule: {p.get('rule')} · {p.get('sessions')} sessions, {p.get('failures')} failures · "
               f"{', '.join(p.get('sources') or [])} · first {day(p.get('first_seen'))}, last {day(p.get('last_seen'))}")
         print(f"  error: {p.get('example')}")
         if p.get('command'): print(f"  from:  {p['command']}")
         print(f"  would go to: {', '.join(p.get('targets') or [])}")
-    print('\norchestra-review approve <id>   (or --all)\norchestra-review reject <id>')
-    return 0
+    print('\norchestra-review approve <id>   (or --all; LLM-drafted lines only by id)\norchestra-review reject <id>')
+
+
+def show_drafts(found):
+    print(f"\n{len(found)} model {'draft' if len(found)==1 else 'drafts'} that did not become a proposal:")
+    for fid,d in found.items():
+        saw=d.get('model_saw') or {}
+        print(f"\n[{fid}] {d.get('status')} · {d.get('model')} · {(d.get('at') or '')[:10]} — {saw.get('error')}")
+        if d.get('status')=='rejected':
+            print(f"  drafted line (untrusted, NOT proposed): {drafts.printable(d.get('line'),400)}")
+            for reason in d.get('reasons') or []: print(f'  guardrail: {reason}')
+            print(f'  to write it anyway: orchestra-review approve {fid} --force   (logged)')
+        elif d.get('status')=='declined': print(f"  the model declined: {d.get('no_lesson_reason') or 'no reason given'}")
+        elif d.get('status')=='present': print('  that line is already in place')
+        else: print(f"  failed: {d.get('error')}; the next `draft` tries again")
 
 
 def approve_main(argv):
     parser=argparse.ArgumentParser(prog='orchestra-review approve',description='Write proposed lines, exactly as sync in auto mode would.')
     parser.add_argument('ids',nargs='*',help='ids from `orchestra-review pending`')
-    parser.add_argument('--all',action='store_true',help='approve every pending line')
+    parser.add_argument('--all',action='store_true',help='approve every pending rule-based line; LLM-drafted lines must be named by id')
+    parser.add_argument('--force',action='store_true',help='also write a model draft the guardrails rejected; needs its id, and is logged')
     args=parser.parse_args(argv)
     state=st.load()
-    ids=list(state['pending']) if args.all else args.ids
+    if args.force and (args.all or not args.ids): print('--force needs the id of each draft; it never applies to --all.',file=sys.stderr);return 1
+    drafted=[i for i,p in state['pending'].items() if p.get('source')=='llm']
+    ids=[i for i in state['pending'] if i not in drafted] if args.all else args.ids
+    if args.all and drafted: print(f"{len(drafted)} LLM-drafted {'line is' if len(drafted)==1 else 'lines are'} left for you to approve by id: {' '.join(drafted)}",file=sys.stderr)
     if not ids: print('Nothing is waiting for review.' if args.all else 'Give an id from `orchestra-review pending`, or --all.',file=sys.stderr);return 0 if args.all else 1
     failed=0
     for fid in ids:
+        refused=state['drafts'].get(fid) if fid not in state['pending'] else None
+        if refused and refused.get('status')=='rejected':
+            if not args.force:
+                print(f"{fid}: the guardrails rejected this draft ({'; '.join(refused.get('reasons') or [])}). "
+                      'Read it with `orchestra-review pending --all`; `approve ID --force` writes it anyway and is logged.',file=sys.stderr);failed=1;continue
+            if drafts.force(fid,state) is None: print(f'{fid}: this draft cannot be written to an instruction file, even with --force',file=sys.stderr);failed=1;continue
+            print(f'forced   [{fid}] past the guardrails; logged')
         line=(state['pending'].get(fid) or {}).get('line')
         outcome,files=approve(fid,state)
         if outcome is None: print(f'{fid}: not waiting for review',file=sys.stderr);failed=1
@@ -266,6 +318,55 @@ def mode_main(argv):
     mode,origin=st.mode(state)
     why={'setting':'saved setting','environment':'from $ORCHESTRA_REVIEW_MODE','legacy':'this install is from before review mode; set it with `orchestra-review mode review`'}[origin]
     print(f'mode: {mode} ({why})')
+    return 0
+
+
+def draft_main(argv):
+    parser=argparse.ArgumentParser(prog='orchestra-review draft',description=drafts.__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--limit',type=int,default=drafts.DEFAULT_LIMIT,help=f'most drafts to ask for in this run (default {drafts.DEFAULT_LIMIT}, never more than {drafts.MAX_LIMIT})')
+    parser.add_argument('--model',help=f'Claude model id (default: the saved setting, else {drafts.DEFAULT_MODEL})')
+    parser.add_argument('--dry-run',action='store_true',help='print exactly what would be sent and where a proposal would go; send nothing')
+    parser.add_argument('--timeout',type=float,default=drafts.TIMEOUT,help='seconds to wait for each reply')
+    parser.add_argument('--retry',action='store_true',help='draft again for mistakes whose earlier draft was rejected or declined')
+    parser.add_argument('--global-only',action='store_true',help="only propose for each agent's global instruction file, never a project's")
+    sources(parser,local_model=False)
+    args=parser.parse_args(argv)
+    if args.limit<1: parser.error('--limit must be at least 1')
+    sessions=collect(args)
+    state=st.load()
+    try: rows,left=drafts.run(sessions,state,limit=args.limit,model=args.model,dry_run=args.dry_run,global_only=args.global_only,retry=args.retry,timeout=args.timeout)
+    except drafts.DraftError as error: print(error,file=sys.stderr);return 1
+    print(drafts.render(rows,left,args.dry_run))
+    if args.dry_run:
+        if rows: print(f"Nothing was sent. Without --dry-run this is {len(rows)} request(s) to {args.model or drafts.config(state).get('model') or drafts.DEFAULT_MODEL}.")
+        return 0
+    st.save(state)
+    waiting=sum(r['status']=='proposed' for r in rows);refused=sum(r['status']=='rejected' for r in rows)
+    if waiting: print(f"{waiting} drafted {'line is' if waiting==1 else 'lines are'} waiting for your review and nothing was written: orchestra-review pending")
+    if refused: print(f"{refused} {'draft was' if refused==1 else 'drafts were'} rejected by the guardrails: orchestra-review pending --all")
+    return 1 if rows and all(r['status']=='error' for r in rows) else 0
+
+
+def drafting_main(argv):
+    parser=argparse.ArgumentParser(prog='orchestra-review drafting',description='on: when you run `sync` yourself, it also asks a Claude '
+                                   'model to draft lessons for recurring mistakes no rule covers (needs $ANTHROPIC_API_KEY). Drafts are '
+                                   'proposals only. off (the default): `sync` never contacts a model. No hook ever drafts.')
+    parser.add_argument('setting',nargs='?',choices=['on','off'])
+    parser.add_argument('--model',help=f'Claude model id to save (default {drafts.DEFAULT_MODEL})')
+    parser.add_argument('--limit',type=int,help=f'most drafts per sync (default {drafts.DEFAULT_LIMIT}, never more than {drafts.MAX_LIMIT})')
+    args=parser.parse_args(argv)
+    if args.limit is not None and not 1<=args.limit<=drafts.MAX_LIMIT: parser.error(f'--limit must be between 1 and {drafts.MAX_LIMIT}')
+    state=st.load()
+    if args.setting or args.model or args.limit:
+        cfg=dict(drafts.config(state))
+        if args.setting: cfg['enabled']=args.setting=='on'
+        if args.model: cfg['model']=args.model
+        if args.limit: cfg['limit']=args.limit
+        state.setdefault('config',{})['drafting']=cfg
+        st.log(state,'drafting',None,None,json.dumps(cfg,sort_keys=True));st.save(state)
+    cfg=drafts.config(state)
+    print(f"drafting: {'on' if drafts.enabled(state) else 'off'} · model {cfg.get('model') or drafts.DEFAULT_MODEL} · at most {cfg.get('limit',drafts.DEFAULT_LIMIT)} per sync"
+          + (' · ANTHROPIC_API_KEY is not set' if drafts.enabled(state) and not os.environ.get('ANTHROPIC_API_KEY') else ''))
     return 0
 
 

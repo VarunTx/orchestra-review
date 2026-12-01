@@ -5,7 +5,8 @@ In `review` mode (the default for new installs) a new lesson is only recorded as
 evidence; nothing is written until `approve`. In `auto` mode it is written straight away, as up to 0.3.0.
 An instruction file is obeyed by every later session, so a wrong line is worse than a late one.
 
-Model-drafted lines are never added here; they need `apply --include-drafted`."""
+Model-drafted lines are never added here. A line drafted by `orchestra-review draft` (drafts.py) only ever becomes a
+pending proposal, in either mode; one drafted by a local model needs `apply --include-drafted`."""
 from pathlib import Path
 
 from . import holdout
@@ -189,7 +190,10 @@ def approve(fid,state):
         if path not in global_files().values() and not path.is_file(): continue  # never create a file inside a project
         place(state,fix,key,path,'approved');written.append(str(path))
     state['pending'].pop(fid,None);state['rejected'].pop(fid,None)
-    st.log(state,'approved',fid,', '.join(written) or None,fix.line)
+    drafted=proposal.get('source')=='llm'
+    if drafted and fid in state['fixes']:  # stays labelled after it is written, so `effect` and the log can tell
+        state['fixes'][fid].update(source='llm',model=proposal.get('model'),forced=bool(proposal.get('forced')))
+    st.log(state,'approved',fid,', '.join(written) or None,fix.line+(f" (LLM-drafted by {proposal.get('model')})" if drafted else ''))
     return ('added' if written else 'present'),written
 
 

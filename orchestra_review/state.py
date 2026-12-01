@@ -2,7 +2,7 @@
 
 Kept in ~/.orchestra-review/state.json (or $ORCHESTRA_REVIEW_HOME). Instruction files stay the source of truth for
 what the agent reads; this file only remembers decisions about them: lines written, lessons waiting for review
-(`pending`), lessons turned down (`rejected`) and the settings (`config`)."""
+(`pending`), lessons turned down (`rejected`), model drafts that did not become a proposal (`drafts`) and the settings (`config`)."""
 from datetime import datetime,timezone
 import json
 import os
@@ -18,7 +18,7 @@ def home():
 
 
 def empty():
-    return {'version':1,'fixes':{},'suppressed':{},'retired':{},'pending':{},'rejected':{},'config':{},'log':[]}
+    return {'version':1,'fixes':{},'suppressed':{},'retired':{},'pending':{},'rejected':{},'drafts':{},'config':{},'log':[]}
 
 
 def fresh():
