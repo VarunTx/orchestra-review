@@ -1,7 +1,8 @@
 """What orchestra-review has written and why, so it never re-adds a line you removed and can retire stale ones.
 
 Kept in ~/.orchestra-review/state.json (or $ORCHESTRA_REVIEW_HOME). Instruction files stay the source of truth for
-what the agent reads; this file only remembers decisions about them."""
+what the agent reads; this file only remembers decisions about them: lines written, lessons waiting for review
+(`pending`), lessons turned down (`rejected`) and the settings (`config`)."""
 from datetime import datetime,timezone
 import json
 import os
@@ -9,6 +10,7 @@ from pathlib import Path
 import tempfile
 
 LOG_LIMIT=200
+MODES=('review','auto')
 
 
 def home():
@@ -16,14 +18,36 @@ def home():
 
 
 def empty():
-    return {'version':1,'fixes':{},'suppressed':{},'retired':{},'log':[]}
+    return {'version':1,'fixes':{},'suppressed':{},'retired':{},'pending':{},'rejected':{},'config':{},'log':[]}
+
+
+def fresh():
+    """A new install reviews lessons before anything is written. State saved by 0.3.0 or earlier has no `mode`
+    and keeps writing directly (see `mode`), so upgrading changes nothing until the user chooses."""
+    return {**empty(),'config':{'mode':'review'}}
 
 
 def load():
     path=home()/'state.json'
     try: data=json.loads(path.read_text(encoding='utf-8'))
-    except (OSError,ValueError): return empty()
-    return {**empty(),**data} if isinstance(data,dict) else empty()
+    except (OSError,ValueError): return fresh()
+    return {**empty(),**data} if isinstance(data,dict) else fresh()
+
+
+def mode(state,override=None):
+    """(mode, where it came from). `review`: sync records proposals and writes nothing until `approve`.
+    `auto`: sync writes lines itself, as every version up to 0.3.0 did.
+    A flag beats $ORCHESTRA_REVIEW_MODE, which beats the saved setting. State without a setting is an install
+    from before review mode existed and stays on `auto`."""
+    if override in MODES: return override,'flag'
+    if os.environ.get('ORCHESTRA_REVIEW_MODE') in MODES: return os.environ['ORCHESTRA_REVIEW_MODE'],'environment'
+    saved=(state.get('config') or {}).get('mode')
+    return (saved,'setting') if saved in MODES else ('auto','legacy')
+
+
+def files_of(entry):
+    """A fix can sit in several files, one per agent (state written by 0.2.0 kept a single `file`)."""
+    return list(entry.get('files') or ([entry['file']] if entry.get('file') else []))
 
 
 def save(state):
@@ -61,6 +85,33 @@ def blocks():
         except ValueError: continue
         if isinstance(entry,dict) and isinstance(entry.get('at'),str): found.append(entry)
     return found
+
+
+# Which lessons each session was shown or not (see holdout.py). Append-only: the SessionStart hook writes one line
+# per session and lesson, and `effect` reads them all.
+def record_assignments(rows):
+    folder=home();folder.mkdir(parents=True,exist_ok=True)
+    with open(folder/'assignments.jsonl','a',encoding='utf-8') as out:
+        for row in rows: out.write(json.dumps(row)+'\n')
+
+
+def assignments():
+    try: lines=(home()/'assignments.jsonl').read_text(encoding='utf-8').splitlines()
+    except OSError: return []
+    found=[]
+    for line in lines:
+        try: entry=json.loads(line)
+        except ValueError: continue
+        if isinstance(entry,dict) and isinstance(entry.get('session'),str) and isinstance(entry.get('id'),str): found.append(entry)
+    return found
+
+
+def backup(path):
+    """A copy of a file inside the state folder, made before orchestra-review takes lines out of it."""
+    folder=home()/'backups';folder.mkdir(parents=True,exist_ok=True)
+    copy=folder/f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{Path(path).name}"
+    copy.write_bytes(Path(path).read_bytes())
+    return copy
 
 
 def last_report():

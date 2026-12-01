@@ -6,6 +6,7 @@ import re
 
 # The time matters: sessions that started earlier the same day ran without the line.
 MARKER=re.compile(r'<!-- orchestra-review:([0-9a-f]{8}) (\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}Z)?) -->')
+HEADING='## Known environment mistakes'
 MIN_AFTER=5  # below this many sessions after a fix, the comparison is reported as too early
 
 
@@ -23,6 +24,23 @@ def markers(path):
     return [(m[1],stamp(m[2])) for m in MARKER.finditer(path.read_text(encoding='utf-8',errors='replace'))]
 
 
+def norm(line):
+    """What makes two lines the same lesson: their text, ignoring case and spacing. Ids come from the error text,
+    so one lesson can arrive under two ids (an error that embeds a path); its line is the same either way."""
+    return ' '.join(line.split()).lower() if isinstance(line,str) and line.strip() else None
+
+
+def marked(path):
+    """(id, line text, time) for every line carrying a marker."""
+    path=Path(path)
+    if not path.is_file(): return []
+    found=[]
+    for line in path.read_text(encoding='utf-8',errors='replace').splitlines():
+        m=MARKER.search(line)
+        if m: found.append((m[1],re.sub(r'^\s*[-*]\s+','',line[:m.start()]).strip(),stamp(m[2])))
+    return found
+
+
 def stamp(text):
     return datetime.fromisoformat(text.replace('Z','+00:00')).replace(tzinfo=timezone.utc)
 
@@ -31,13 +49,16 @@ def apply(path,fixes,now=None):
     """Append each fix once; fixes already marked in the file are skipped. Returns the ids written."""
     path=Path(path)
     present={fid for fid,_ in markers(path)}
-    new=[f for f in fixes if f.line and f.id not in present]
+    texts={norm(text) for _,text,_ in marked(path)}  # the same line under another id is already there
+    new=[]
+    for f in fixes:
+        if f.line and f.id not in present and norm(f.line) not in texts: new.append(f);texts.add(norm(f.line))
     if not new: return []
     now=(now or datetime.now(timezone.utc)).strftime('%Y-%m-%dT%H:%MZ')
     text=path.read_text(encoding='utf-8') if path.is_file() else ''
     lines=''.join(f'- {f.line} <!-- orchestra-review:{f.id} {now} -->\n' for f in new)
     if text and not text.endswith('\n'): text+='\n'
-    if 'orchestra-review:' not in text: text+=('\n' if text else '')+'## Known environment mistakes\n\n'
+    if 'orchestra-review:' not in text and HEADING not in text: text+=('\n' if text else '')+HEADING+'\n\n'
     path.parent.mkdir(parents=True,exist_ok=True)
     path.write_text(text+lines,encoding='utf-8')
     return [f.id for f in new]

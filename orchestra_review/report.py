@@ -32,6 +32,9 @@ def build(sessions,top=10,model=None,model_url=None,instruction_files=(),public=
     placed={}
     for path in paths:
         for fid,added in markers(path): placed.setdefault(fid,[]).append({'file':path.name if public else str(path),'added':added.strftime('%Y-%m-%d')})
+    state=st.load()
+    for fid,entry in state['fixes'].items():  # lessons the SessionStart hook delivers are in no file (holdout.py)
+        if entry.get('held'): placed.setdefault(fid,[]).append({'file':'SessionStart hook','added':(entry.get('applied') or '')[:10]})
     repeats=mistakes(sessions,known=placed)
     projects={(s.source,s.id):s.project for s in sessions}
     rows=[]
@@ -55,6 +58,7 @@ def build(sessions,top=10,model=None,model_url=None,instruction_files=(),public=
         'recurring':fixable[:top]+[r for r in rows if not r['fix']['line']][:max(top-len(fixable),3)],
         'fixes_in_place':fixes_in_place(sessions,paths,public),
         'since':since_last(),
+        'pending':len(state['pending']),'mode':st.mode(state)[0],
     }
 
 
@@ -172,8 +176,11 @@ def render(data,hook_installed=None):
             out.append(f"  [{f['id']}] {f['added'][:10]} {Path(f['file']).name}: {side(f['before'])} → {side(f['after'])} — {f['verdict']}")
     steps=[]
     todo=[r for r in fixable if not r['in_place']]
-    if any(r['sessions']>=AUTO_MIN_SESSIONS for r in todo):
-        steps.append(f"orchestra-review sync            add the fix lines for mistakes seen in {AUTO_MIN_SESSIONS}+ sessions to your agents' instruction files")
+    if data.get('pending'):
+        steps.append(f"orchestra-review pending         {plural(data['pending'],'proposed line')} waiting for your review; nothing is written until you approve")
+    elif any(r['sessions']>=AUTO_MIN_SESSIONS for r in todo):
+        steps.append(f"orchestra-review sync            add the fix lines for mistakes seen in {AUTO_MIN_SESSIONS}+ sessions to your agents' instruction files" if data.get('mode')=='auto' else
+                     f"orchestra-review sync            propose the fix lines for mistakes seen in {AUTO_MIN_SESSIONS}+ sessions; you approve each before it is written")
     for r in [r for r in todo if r['sessions']<AUTO_MIN_SESSIONS][:3]:
         steps.append(f"orchestra-review apply {r['fix']['id']} --to ~/.claude/CLAUDE.md   add one line yourself")
     if hook_installed is False:
