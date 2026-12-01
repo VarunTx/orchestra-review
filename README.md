@@ -67,7 +67,7 @@ orchestra-review telemetry off            # stop the weekly anonymous usage ping
 
 ## Use with Archon
 
-[`archon/`](archon/) is a workflow pack for [Archon](https://github.com/coleam00/Archon) (0.4.0, unreleased; **not yet run by Archon**). `review-lessons` proposes lessons and asks which to approve in Archon's attention queue; `lesson-effect` prints the holdout result. Only the lesson line, counts and target file go to Archon, never the example error or command. Install with `archon plugin add VarunTx/orchestra-review/archon`; prerequisites, privacy and limits are in [`archon/README.md`](archon/README.md).
+[`archon/`](archon/) is a workflow pack for [Archon](https://github.com/coleam00/Archon) (0.4.0, unreleased; tested with Archon 0.17.2 from a checkout, not yet installed from GitHub). `review-lessons` proposes lessons and asks which to approve in Archon's attention queue; `lesson-effect` prints the holdout result. Only the lesson line, counts and target file go to Archon, never the example error or command. Install with `archon plugin add VarunTx/orchestra-review/archon`; prerequisites, privacy and limits are in [`archon/README.md`](archon/README.md).
 
 ## How it works
 
