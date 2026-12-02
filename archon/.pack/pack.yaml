@@ -1,0 +1,9 @@
+# A recommendation only: it starts nothing until an operator runs `archon pack bindings` and registers the file.
+bindings:
+  daily-review:
+    workflow: review-lessons
+    resource: review
+    capacity: 1
+    overlap: skip
+    schedule:
+      interval_seconds: 86400

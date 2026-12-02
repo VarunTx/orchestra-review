@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased — 0.4.0
+
+Review before write:
+- **New installs review lessons before anything is written.** `sync` and the SessionEnd hook record each new lesson as a pending proposal with its evidence (rule, line, sessions, failures, an example error and command, first and last seen, agents, target file) and touch no instruction file. `orchestra-review pending` lists them, `approve <id>|--all` writes the line exactly as before, `reject <id>` drops it until the mistake happens again in a later session. Why: three wrong lines reached the author's global `CLAUDE.md` unattended before anyone saw them.
+- **Existing installs keep writing directly.** State saved by 0.3.0 or earlier has no mode and stays on `auto`; `sync` says so once per run. Switch with `orchestra-review mode review`. `sync --auto`, `sync --review` and `ORCHESTRA_REVIEW_MODE` override it.
+- **One lesson, one line, whatever its id.** Proposals, written lines, hand removals, retirements and rejections are matched by the line's text as well as by id. `apply` refuses to append a line whose text is already marked in the file.
+- Proposals, approvals, rejections, writes and retirements are all in the state log with their time.
+- `hook install`, the report and `holdout` now find Claude Code's settings through `$CLAUDE_CONFIG_DIR` when it is set, as the instruction file already was.
+
+Randomized holdout (opt-in, Claude Code only):
+- `orchestra-review holdout enable [--fraction 0.2]` moves orchestra-review's marked lines out of `~/.claude/CLAUDE.md` (after a backup) and delivers them through a SessionStart hook, withholding each lesson from a hashed, salted fraction of sessions. Assignments are appended to `~/.orchestra-review/assignments.jsonl`. `holdout disable` puts the lines back. Codex and OpenCode files are unchanged.
+- **Withheld means unprotected:** a session without a lesson can make that mistake, and the PreToolUse hook does not block it there.
+- `orchestra-review effect` compares the mistake rate when shown against withheld: Newcombe 95% interval for the difference, two-sided Fisher exact p-value, and "too few sessions" below 10 per group. It reports both sessions that tried the action (not purely random, see README) and all assigned sessions.
+- **Unverified:** the hook's input and output format were checked against the Claude Code hooks reference on 2026-11-30, but the hook has not been run inside Claude Code. The reference does not say that `session_id` matches the transcript file name, or whether subagents receive the added context.
+
+Archon workflow pack (unverified: written from Archon's documentation, not run by Archon):
+- [`archon/`](archon/) is a workflow pack for [Archon](https://github.com/coleam00/Archon), installed with `archon plugin add VarunTx/orchestra-review/archon`. `review-lessons` runs `sync --review`, asks which pending lessons to approve in a `multi_select` attention wait, approves only those and leaves the rest pending. `lesson-effect` prints `effect`. `.pack/pack.yaml` recommends a daily run.
+- Only the lesson line, id, rule name or "LLM draft", counts and target file (home written as `~`) go to Archon. The example error, the command and the output of `sync`, `pending` and `approve` do not.
+- Only lessons for `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md` are offered; project-file lessons stay with `orchestra-review pending`.
+- The pack pins `orchestra-review==0.4.0` in one place and runs it through `uv`; until 0.4.0 is on PyPI, set `ORCHESTRA_REVIEW_CMD` to an install of your own.
+- To do by hand: add the GitHub topic `archon-plugin` to the repository so the pack is listed on archon.diy.
+
+Model-drafted lessons (opt-in; not yet measured; no real model has been run):
+- `orchestra-review draft [--limit N] [--model ID] [--dry-run] [--retry]` asks a Claude model (default `claude-haiku-5-5`, your own `ANTHROPIC_API_KEY`) to draft a one-line lesson for recurring mistakes that no built-in rule covers. `--dry-run` prints the redacted evidence that would be sent and sends nothing. Evidence has credentials masked and URLs, email addresses, IP addresses, host names and absolute paths replaced by placeholders; relative paths and command arguments are not masked. `orchestra-review drafting on` lets `sync` draft too, but only when you run `sync` yourself: no hook ever contacts a model. Default: off.
+- **A draft is always a pending proposal,** in `auto` mode too, labelled as LLM-drafted with the model id and the evidence the model saw. `approve --all` skips drafted lines; each needs `approve <id>`. Once approved it is measured by the holdout and `effect` like any other lesson.
+- **Deterministic guardrails** (`orchestra_review/guardrails.py`) run before a draft is proposed: one plain-ASCII line of 20 to 300 characters; no URL or host; no downloading, installing, deleting, escalating or chained command; no wording that overrides or weakens behaviour; no credential-shaped string; no markup or `system:` turn; no path outside the evidence and no sensitive path; at least one concrete word from the evidence; no more than 8 consecutive words copied from it. Rejections are recorded with reasons and shown by `pending --all`; `approve <id> --force` writes one anyway and is logged.
+- Per-run cap (default 5, at most 25), 30-second timeout, a stop after two failed requests in a row, and a one-line error when the key is missing or a request fails.
+- **Tested only against a scripted fake model.** 24 poisoned errors that the fake model obeys are all rejected, and 16 benign near-misses all pass, but both sets were written alongside the rules. The tests also record 6 reasonable lessons the patterns wrongly reject and 3 harmful lines they let through. The guardrails are patterns and can be evaded; reviewing each proposal is the real gate.
+- `scripts/eval_drafts.py` (needs a key; not run yet) drafts each family of a committed fixture, or of your own logs, several times and reports decline rate, guardrail rejection rate and reasons, and agreement between repeats. It exports the drafted lines for blind labelling (useful, correct, safe) with verdicts in a separate key file, and scores the guardrails against the labels.
+- **Unverified:** the request and response format was checked against the Claude API documentation on 2026-12-01 (`POST https://api.anthropic.com/v1/messages`; headers `x-api-key`, `anthropic-version: 2026-10-21`, `content-type`; text read from `content` blocks of type `text`; errors as `{"type": "error", "error": {"type", "message"}}`), but no request has been sent to the real API.
+- `apply`, the report and `--model` (local Ollama drafts) are unchanged.
+
+Fixed:
+- A test that compared against a fixed date (2026-11-30 23:00 UTC) started failing once that time had passed.
+
 ## 0.3.0 — 2026-11-30
 
 Found in the author's own `~/.claude/CLAUDE.md` after two weeks of the hook and `sync` running unattended:

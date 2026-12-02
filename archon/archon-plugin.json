@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "kind": "workflow-pack",
+  "name": "orchestra-review",
+  "description": "Review the lessons Orchestra Review proposes from your agent logs, and see what its holdout measured.",
+  "compatibility": { "archon": ">=0.15.0" },
+  "entrypoints": {
+    "review-lessons": "review-lessons/review-lessons.yaml",
+    "lesson-effect": "lesson-effect/lesson-effect.yaml"
+  }
+}

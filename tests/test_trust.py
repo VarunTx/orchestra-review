@@ -1,6 +1,6 @@
 """The things that make a user distrust a tool that writes into their instruction files: a line added twice, a line
 that flaps in and out, and a machine-wide line about the project's own code."""
-from datetime import datetime,timezone
+from datetime import datetime,timedelta,timezone
 import io
 import json
 import os
@@ -72,7 +72,8 @@ def test_a_retired_line_needs_new_evidence_to_come_back(isolated,monkeypatch):
     assert [c[0] for c in sync(old)]==['retired']
     monkeypatch.setattr(facts.shutil,'which',lambda name,path=None:None)  # the check flips back (another PATH, say)
     assert sync(old)==[]  # same old evidence: no flapping
-    later=old+[jq('new',30,23)]  # a session that started after the retirement hits it again
+    new=jq('new',1);new.started=datetime.now(timezone.utc)+timedelta(hours=1)
+    later=old+[new]  # a session that started after the retirement hits it again
     assert [c[0] for c in sync(later)]==['added']
 
 

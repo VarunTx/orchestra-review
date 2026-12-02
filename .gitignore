@@ -6,3 +6,4 @@ dist/
 .pytest_cache/
 *.json.local
 *.parquet
+draft_eval/

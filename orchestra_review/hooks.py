@@ -1,17 +1,20 @@
-"""Claude Code hooks: block a known mistake before it runs, and keep instruction files in step when a session ends.
+"""Claude Code hooks: block a known mistake before it runs, keep instruction files in step when a session ends,
+and, while the holdout is on, add the lessons to each session as it starts (see holdout.py).
 
-Both hooks fail open. Any error, unreadable input or unknown fact lets the tool call through untouched:
+All hooks fail open. Any error, unreadable input or unknown fact lets the tool call through untouched:
 a broken hook must never stop the agent working."""
 import json
 from pathlib import Path
 import shlex
 import sys
 
+from . import holdout
 from . import state as st
 from .facts import blocks,holds
 
 PRE='pre-tool-use'
 END='session-end'
+START='session-start'
 
 
 def reason(entry):
@@ -26,6 +29,7 @@ def decide(payload,state):
         spec=entry.get('fact')
         if not spec or not blocks(spec,tool,data): continue
         if holds(spec) is not True: continue  # the fact must be confirmed live, not assumed
+        if holdout.withheld(state,payload.get('session_id'),fid): continue  # this session is the comparison group
         st.record_block(fid)
         return {'hookSpecificOutput':{'hookEventName':'PreToolUse','permissionDecision':'deny',
                                       'permissionDecisionReason':reason({**entry,'id':fid})}}
@@ -37,6 +41,17 @@ def pre_tool_use(stdin=None,stdout=None):
     try:
         decision=decide(json.loads(stdin.read() or '{}'),st.load())
         if decision: stdout.write(json.dumps(decision))
+    except Exception: pass  # fail open
+    return 0
+
+
+def session_start(stdin=None,stdout=None):
+    """Prints nothing unless the holdout is on. A failure here means the session starts without the lessons and
+    without a logged assignment, so `effect` leaves it out."""
+    stdin,stdout=stdin or sys.stdin,stdout or sys.stdout
+    try:
+        output=holdout.session_start(json.loads(stdin.read() or '{}'),st.load())
+        if output: stdout.write(json.dumps(output))
     except Exception: pass  # fail open
     return 0
 
@@ -62,7 +77,8 @@ def command(event):
 
 def entries():
     return {'PreToolUse':{'matcher':'Bash|Read','hooks':[{'type':'command','command':command(PRE),'timeout':15}]},
-            'SessionEnd':{'hooks':[{'type':'command','command':command(END),'timeout':60}]}}
+            'SessionEnd':{'hooks':[{'type':'command','command':command(END),'timeout':60}]},
+            'SessionStart':{'hooks':[{'type':'command','command':command(START),'timeout':15}]}}
 
 
 def ours(group):
@@ -70,7 +86,7 @@ def ours(group):
 
 
 def install(settings):
-    """Adds both hooks to a Claude Code settings file, keeping everything else and a .bak copy of the original."""
+    """Adds the hooks to a Claude Code settings file, keeping everything else and a .bak copy of the original."""
     settings=Path(settings).expanduser()
     data=json.loads(settings.read_text(encoding='utf-8')) if settings.is_file() else {}
     if settings.is_file(): settings.with_name(settings.name+'.bak').write_text(settings.read_text(encoding='utf-8'),encoding='utf-8')
@@ -85,6 +101,13 @@ def installed(settings):
     try: data=json.loads(Path(settings).expanduser().read_text(encoding='utf-8'))
     except (OSError,ValueError): return False
     return any(ours(g) for groups in (data.get('hooks') or {}).values() if isinstance(groups,list) for g in groups if isinstance(g,dict))
+
+
+def has(settings,event):
+    try: data=json.loads(Path(settings).expanduser().read_text(encoding='utf-8'))
+    except (OSError,ValueError): return False
+    groups=(data.get('hooks') or {}).get(event)
+    return any(ours(g) for g in groups if isinstance(g,dict)) if isinstance(groups,list) else False
 
 
 def uninstall(settings):
