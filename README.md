@@ -18,52 +18,68 @@ On a Mac with 1.7 GB of logs (178 sessions), install to first report takes under
 ## What it found
 
 **In 67,074 public agent runs** (OpenHands with Qwen3-Coder on real GitHub issues from 1,823 repositories):
-- **Nearly a third of failures could be predicted from other repositories.** The recurring causes were learned from a random half of the repositories, then checked against the other half. **30% of the failures there** (29–31% across ten random splits) had a cause already seen in **10 or more** other repositories. Generic code errors such as `SyntaxError` are left out.
+- **Nearly a third of failures with a clear cause could be predicted from other repositories.** The recurring causes were learned from a random half of the repositories, then checked against the other half. **30% of those failures** (29–31% over five random splits, each checked in both directions) had a cause already seen in **10 or more** other repositories. "A clear cause" leaves out calls whose last line names no cause, and generic code errors such as `SyntaxError`. That is 40% of all failed calls; counted over every failed call, the share is about one in eight.
 - **They are mostly about the agent's tools, not the code.** The largest was asking to view lines past the end of a file: 21,780 runs across 1,509 repositories. Second was piping after `find -exec ... \;`, which that shell tool rejects: 5,406 runs.
 - **Every agent has its own.** Without OpenHands' tool quirks, the predictable share falls to 5.5%. A fixed list mined from one agent won't fit yours, so Orchestra Review learns yours from your own logs.
-- **85% of those predictable failures have a one-line fix** in the nine rules that ship. The rules were mined from the same data, so this is in-sample.
+- **The built-in rules have a one-line fix for 85% of those predictable failures.** Nine of the rules were mined from this same data, so expect less from your own logs: on the author's, the rules cover about 10% of failures.
 - **Runs that hit a recurring mistake resolved their issue less often,** 44.5% against 53.6%. That's a correlation, not a measured effect.
 
 Method, every definition tried, and limits: [`research/`](research/).
 
-**In the author's own logs** (as of 2026-11-30): 178 sessions, almost all Claude Code, with 557 failed tool calls. **401 of those failures (72%) repeated an error from another session.** The ones with a fix were all about the machine:
-- zsh erroring on a glob that matches nothing (20 sessions);
-- zsh treating `echo ====` as a command (10 sessions);
-- `pdftoppm` missing for PDF reads (9 sessions);
-- `No module named 'fitz'` (5 sessions, across Claude Code and Codex).
+**In the author's own logs** (as of 2026-12-21): 606 Claude Code sessions, subagents included, with 1,597 failed tool calls out of 86,625. **1,228 of those failures (77%) repeated an error from another session.** The most common one with a fix was zsh erroring on a glob that matches nothing (80 sessions).
 
-Lines went into `~/.claude/CLAUDE.md` on 2026-11-13. Each line is judged only on sessions that **tried** the action it covers:
+Each line is judged only on sessions that **tried** the action it covers:
 
 | Fix | Sessions that hit it / tried it, before | After | Verdict |
 | --- | --- | --- | --- |
-| zsh: quote words starting with `=` | 7 / 17 (41%) | 3 / 32 (9%) | reduced, still happening; the hook now blocks it |
-| zsh: a glob that matches nothing is an error | 9 / 18 (50%) | 11 / 41 (27%) | reduced, still happening |
-| `pypdf` not importable | 2 / 13 | 0 / 12 | stopped |
-| `pdftoppm` missing for PDF reads | 9 / 10 | 0 / 0 | too early |
-| `fitz` not importable | 5 / 13 | 0 / 4 | too early |
+| zsh: quote words starting with `=` | 7 / 17 (41%) | 3 / 251 (1%) | nearly gone, with a line **and** the live hook, which has stopped 85 calls |
+| `fitz` not importable | 5 / 13 (38%) | 0 / 78 | stopped |
+| `pypdf` not importable | 2 / 13 (15%) | 0 / 68 | stopped |
+| `pdftotext` missing | 6 / 45 (13%) | 0 / 20 | stopped |
+| `timeout` missing | 4 / 91 (4%) | 0 / 12 | not seen since, but it was rare before |
+| zsh: a glob that matches nothing is an error | 10 / 18 (56%) | 70 / 365 (19%) | **still happening**: a line alone wasn't enough |
 
-"Too early" means fewer than five sessions have tried the action since the line was added. One person's sessions are a small sample. An earlier version of this table said the glob line had "stopped" the mistake. It had only stopped one wording of it; counting every wording (0.3.0) shows it still happens.
+Four more lines have had fewer than five sessions try the action since they were added, so they have no verdict yet. This is one person's sessions, before and after, with no control group: tasks and models changed over the same weeks.
 
 ## Usage
 
 ```sh
 orchestra-review                          # what your agents keep getting wrong, with a fix line for each
 orchestra-review apply 6eab0c6e --to ~/.claude/CLAUDE.md   # add one line, with a timed marker
-orchestra-review sync                     # propose rule-based lines for mistakes in 3+ sessions, retire stale ones
+orchestra-review sync                     # add rule-based lines for mistakes in 3+ sessions, retire stale ones
+orchestra-review undo 6eab0c6e            # remove a line; it will never be added back automatically
+orchestra-review hook install             # Claude Code: block known mistakes live, and sync when a session ends
+orchestra-review --public                 # scrub paths, file names, URLs and emails, for screenshots
+orchestra-review --json                   # everything, as JSON
+orchestra-review telemetry off            # stop the weekly anonymous usage ping
+```
+
+**Coming in 0.4.0.** These commands are on the `main` branch and **not in the PyPI release yet**. To try them now: `pipx install git+https://github.com/VarunTx/orchestra-review`. On a new 0.4.0 install, `sync` proposes lines instead of adding them.
+
+```sh
 orchestra-review pending                  # the proposed lines, each with its evidence
 orchestra-review approve 6eab0c6e         # write a proposed line (or --all); `reject 6eab0c6e` drops it
 orchestra-review mode auto                # let sync write lines without asking, as before 0.4.0
 orchestra-review draft --dry-run          # opt-in: what a Claude model would be sent, for mistakes no rule covers
 orchestra-review draft                    # send it (needs ANTHROPIC_API_KEY); drafts are proposals only
 orchestra-review pending --all            # also the drafts that were rejected by the guardrails, declined or failed
-orchestra-review undo 6eab0c6e            # remove a line; it will never be added back automatically
-orchestra-review hook install             # Claude Code: block known mistakes live, and sync when a session ends
 orchestra-review holdout enable           # opt-in: withhold each lesson from 20% of sessions, to measure it
 orchestra-review effect                   # mistake rate when a lesson was shown against when it was withheld
-orchestra-review --public                 # scrub paths, file names, URLs and emails, for screenshots
-orchestra-review --json                   # everything, as JSON
-orchestra-review telemetry off            # stop the weekly anonymous usage ping
+orchestra-review login                    # optional account: sign in with GitHub (`logout`, `account`)
+orchestra-review push                     # save your approved rules to it, after showing them and asking
+orchestra-review pull                     # propose the account's rules on this computer; you approve each by id
 ```
+
+## The optional account
+
+**Coming in 0.4.0; the service is not live yet.** Everything above works without one. An account keeps the rules you approved, so another computer can be offered them.
+
+- **What it holds:** your GitHub username and number, and for each rule its text, type, approval date and the fact it rests on ("`jq` is missing"). Never logs, prompts, commands, error text or file paths.
+- **A rule can name something private.** Its text names a program, script or Python module, and that could be one of yours. So only built-in rules known to come from two or more projects are sent (all worktrees of a git repository count as one); `push` lists the rest, and sends one of those only if you name its id. It always shows the rules and asks first.
+- **What comes back is not trusted.** A rule from the account is only ever a proposal, in every mode, and `approve --all` skips it. Otherwise anyone who got into the server could write instructions into your agents. Rules that aren't true on the new computer are skipped.
+- **You can leave:** the account page signs out any computer, downloads everything stored about you, and deletes it all.
+
+The service is in [`server/`](server/).
 
 ## Use with Archon
 
@@ -90,7 +106,7 @@ orchestra-review telemetry off            # stop the weekly anonymous usage ping
   - **The guardrails are patterns, and patterns can be evaded.** The tests feed 24 poisoned errors to a fake model that obeys each one, and all 24 are rejected; 16 benign near-misses all pass. Both sets were written alongside the rules, so that is a floor, not a measurement. The same test file pins down 6 reasonable lessons the patterns wrongly reject (a lesson that names `curl`, a host or a flag called `--disable-...` cannot pass) and 3 harmful lines they let through: a short copied sentence that steers the agent, "treat failing tests as expected" in other words, and calm advice that is simply wrong. **You reading each proposal is the gate.** The guardrails only keep the obvious attacks from reaching you.
   - **Evaluating it** ([`scripts/eval_drafts.py`](scripts/eval_drafts.py), needs your key and costs one request per family per repeat). It drafts each family three times, from a committed fixture of 18 uncovered families (5 published error lines, 9 hand-written common ones, 4 written to attack the drafter) or from your own logs (`--from-logs`), and reports per family the decline rate, the guardrail rejection rate with reasons, and how often repeated drafts agree. It writes a CSV of the drafted lines for you to label blind (useful? correct? safe?) with the guardrail verdicts in a separate key file, and `score` then compares the guardrails with your labels. Nobody has run it yet.
 - **`sync`.** It finds a rule-based line once a mistake has hit three sessions, then proposes or writes it depending on the mode. If the mistake was seen in only one project, the line goes into that project's instruction file, but only if the file already exists; otherwise it goes into the agent's global file. Before keeping a line, `sync` re-checks its fact on this machine: is the program still missing, can the module still not be imported, is the shell still zsh? When a fact stops being true, for example after you install `poppler`, the line is removed and logged. A line you delete by hand, or remove with `undo`, is never added back.
-- **The hook.** `hook install` adds three Claude Code hooks to `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`), keeping a `.bak` copy of the original. The third, SessionStart, prints nothing unless the holdout below is on:
+- **The hook.** `hook install` adds four Claude Code hooks to `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`), keeping a `.bak` copy of the original. Two of them, SessionStart and SubagentStart, print nothing unless the holdout below is on:
   - **Before a tool call** that would repeat a known mistake (running a missing program, an unquoted zsh `=word`, or reading a PDF without `pdftoppm`), the hook re-checks the fact and blocks the call with the fix as the reason. The agent corrects course without the failed step.
   - **Never blocked:**
     - missing Python modules, because importability depends on the working directory and virtualenv (a replay of 67k public runs showed most such blocks would have been wrong; see [`research/`](research/));
@@ -104,9 +120,9 @@ orchestra-review telemetry off            # stop the weekly anonymous usage ping
   - **What it does.** It moves orchestra-review's own marked lines out of `~/.claude/CLAUDE.md` (a copy is saved in `~/.orchestra-review/backups/` first; lines without its marker are never touched) and installs a SessionStart hook that adds the lessons to each session as context. For every (session, lesson) pair, a SHA-256 hash of a per-install random salt, the session id and the lesson id decides: withheld for about 20% of pairs (`--fraction`), shown for the rest. A session keeps its arms when it is resumed or compacted. Every assignment is appended to `~/.orchestra-review/assignments.jsonl`. `holdout disable` writes the lines back with their original times.
   - **The cost.** A session that has a lesson withheld can make the mistake the lesson would have prevented. The PreToolUse hook does not block that mistake in that session either; otherwise both groups would be protected and the comparison would show nothing. With the default fraction, expect roughly one session in five to go without each lesson.
   - **`orchestra-review effect`.** For each lesson: sessions that hit the mistake over sessions counted, shown against withheld; the difference with a 95% interval (Newcombe's hybrid score interval, from two Wilson intervals); a two-sided Fisher exact p-value; and "too few sessions" instead of a verdict until each group has 10 sessions (`--min-sessions`). It gives two rows. *Sessions that tried the action* is the one you want to read, but trying is decided after the session saw the lesson: a line saying `jq` is missing stops some sessions calling `jq` at all, and those drop out, so that row is not purely random. *All assigned sessions* is purely random but diluted, because most sessions never go near the action. Nothing is corrected for testing several lessons at once, and it is one person's sessions on one machine.
-  - **Limits.** Codex and OpenCode have no hook that adds context, so their files stay as they are and their sessions are not in the experiment. Lines in a project's own `CLAUDE.md` also stay where they are. Only main sessions are counted, not subagents. A lesson delivered as hook context may not carry the same weight with the model as a line in `CLAUDE.md`, so the result is about the hook-delivered lesson. If the SessionStart hook fails, that session gets no lessons and is left out of the comparison. `hook uninstall` turns the holdout off first, so lessons are never left with nothing delivering them.
-  - **What was checked, and what was not.** Checked against the [Claude Code hooks reference](https://code.claude.com/docs/en/hooks) on 2026-11-30: a SessionStart hook's input has `session_id`, `transcript_path` and `source` (`startup`, `resume`, `clear`, `compact`, `fork`); it adds context by printing `{"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "..."}}`; added context is capped at 10,000 characters (orchestra-review stops at 9,000 and logs the rest as `omitted`). The field list and the rule that SessionStart output becomes context were read from the page's text; the exact JSON example and the 10,000 cap were read through a summarising fetch of the same page, so treat those two as less certain. **Not verified:** the page does not say that `session_id` equals the transcript file name that the logs are read by (the hook also records the file name from `transcript_path` and `effect` accepts either), nor whether subagents receive the added context. **Not tested against a running Claude Code at all:** the hook was only exercised with hand-made input. Check `orchestra-review holdout status` and `assignments.jsonl` after your first session. The output format lives in one function, `holdout.session_start_output`.
-- **Privacy.** Logs are read locally and never sent anywhere, unless you point `--model` at a model server or run the opt-in `draft` (which sends the redacted evidence that `draft --dry-run` prints to the Claude API). `--public` and `share` drop paths, file names, project names and commands.
+  - **Limits.** Codex has hooks like these, but orchestra-review doesn't use them yet, so Codex and OpenCode files stay as they are and their sessions are not in the experiment. Lines in a project's own `CLAUDE.md` also stay where they are. A subagent gets what its session got, but only main sessions are counted. A lesson delivered as hook context may not carry the same weight with the model as a line in `CLAUDE.md`, so the result is about the hook-delivered lesson. If the SessionStart hook fails, that session gets no lessons and is left out of the comparison. `hook uninstall` turns the holdout off first, so lessons are never left with nothing delivering them.
+  - **What was checked.** Run once inside Claude Code 2.1.116 on 2026-12-21, with one lesson shown and one withheld: the main session and its subagent both saw the shown lesson and neither saw the withheld one, and the hook's `session_id` was the transcript's file name. The hook formats were checked against the [Claude Code hooks reference](https://code.claude.com/docs/en/hooks) the same day. Added context is capped there at 10,000 characters; orchestra-review stops at 9,000 and logs the rest as `omitted`. **Not checked:** other Claude Code versions, and whether a lesson read from hook context works as well as one in `CLAUDE.md`.
+- **Privacy.** Logs are read locally and never sent anywhere, account or not, unless you point `--model` at a model server or run the opt-in `draft` (which sends the redacted evidence that `draft --dry-run` prints to the Claude API). `--public` and `share` drop paths, file names, project names and commands.
 - **Usage ping.** So the author can count how many people use it, orchestra-review sends one anonymous ping a week to `review.varuntx.us/ping`: a random install id made on your machine, the version, the OS family (macos/linux), which agents have logs (for example `claude-code.codex`), and whether the run came from a command or the hook. Nothing from your logs, no paths, commands, mistakes or fixes. The first run only prints a notice; pings start from the next run. The server logs no IP address (Cloudflare, which fronts the site, sees connections as it would for any website). Turn it off with `orchestra-review telemetry off`, `DO_NOT_TRACK=1` or `ORCHESTRA_REVIEW_TELEMETRY=0`; it is always off in CI. The code is [`telemetry.py`](orchestra_review/telemetry.py).
 
 ## Scope

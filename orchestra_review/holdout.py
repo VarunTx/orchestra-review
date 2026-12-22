@@ -7,7 +7,10 @@ decides whether the lesson is shown or withheld. Sessions that did not get a les
 The cost is real: a session that has a lesson withheld can make the mistake the lesson would have prevented. In those
 sessions the PreToolUse hook does not block that mistake either, or the comparison would measure nothing.
 
-Codex and OpenCode have no hook that adds context, so their instruction files stay as they are."""
+Subagents do not see SessionStart context, so a SubagentStart hook gives each one what its session was given.
+
+Codex has hooks like these too, but orchestra-review does not use them yet. Codex and OpenCode instruction files stay
+as they are."""
 import hashlib
 from pathlib import Path
 import secrets
@@ -60,10 +63,18 @@ def logged(session):
     return {a['id']:a['arm'] for a in reversed(st.assignments()) if a['session']==session and a.get('arm') in ('shown','withheld')}
 
 
-def session_start_output(text):
-    """The one place that knows what Claude Code expects from a SessionStart hook that adds context.
-    Checked against https://code.claude.com/docs/en/hooks on 2026-11-30."""
-    return {'hookSpecificOutput':{'hookEventName':'SessionStart','additionalContext':text}}
+def session_start_output(text,event='SessionStart'):
+    """The one place that knows what Claude Code expects from a SessionStart or SubagentStart hook that adds context.
+    Checked against https://code.claude.com/docs/en/hooks on 2026-12-21."""
+    return {'hookSpecificOutput':{'hookEventName':event,'additionalContext':text}}
+
+
+def context(lines):
+    return f'{INTRO}\n\n{HEADING}\n\n'+''.join(f'- {line}\n' for line in lines)
+
+
+def room(size,line):
+    return size+len(line)+3<=CONTEXT_LIMIT
 
 
 def session_start(payload,state):
@@ -72,16 +83,29 @@ def session_start(payload,state):
     if not enabled(state) or not isinstance(session,str) or not session: return None
     cfg=config(state);known=logged(session)
     transcript=Path(payload['transcript_path']).stem if isinstance(payload.get('transcript_path'),str) else None
-    shown,rows,size=[],[],len(INTRO)+len(HEADING)+4
+    shown,rows,size=[],[],len(context([]))
     for fid,line in lessons(state):
         arm=known.get(fid) or assign(session,fid,cfg.get('salt',''),cfg.get('fraction',DEFAULT_FRACTION))
-        if arm=='shown' and size+len(line)+3>CONTEXT_LIMIT: arm='omitted'  # no room: not part of the comparison
+        if arm=='shown' and not room(size,line): arm='omitted'  # no room: not part of the comparison
         if arm=='shown': shown.append(line);size+=len(line)+3
         rows.append({'at':st.now(),'session':session,'transcript':transcript,'id':fid,'arm':arm,
                      'fraction':cfg.get('fraction',DEFAULT_FRACTION),'source':payload.get('source')})
-    if rows: st.record_assignments(rows)
+    st.record_assignments(rows or [{'at':st.now(),'session':session,'transcript':transcript,'id':'','arm':'none'}])  # so a subagent can tell that this session was given nothing
     if not shown: return None
-    return session_start_output(f'{INTRO}\n\n{HEADING}\n\n'+''.join(f'- {line}\n' for line in shown))
+    return session_start_output(context(shown))
+
+
+def subagent_start(payload,state):
+    """What to print for one SubagentStart call, or None: the lessons its session was shown, and none added since. A
+    session with nothing logged began before the holdout and read every line in CLAUDE.md, so its subagents get every
+    line too. Nothing is logged, because only main sessions are in the comparison."""
+    session=payload.get('session_id')
+    if not enabled(state) or not isinstance(session,str) or not session: return None
+    arms,known=logged(session),any(a['session']==session for a in st.assignments())
+    shown,size=[],len(context([]))
+    for fid,line in lessons(state):
+        if (arms.get(fid)=='shown' or not known) and room(size,line): shown.append(line);size+=len(line)+3
+    return session_start_output(context(shown),'SubagentStart') if shown else None
 
 
 def withheld(state,session,fid):

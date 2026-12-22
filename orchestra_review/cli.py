@@ -1,5 +1,6 @@
 """Find the mistakes your coding agents repeat across sessions. Your logs never leave this machine, unless you
 ask a model to draft a line (`draft`, or `--model` for a local one): then the redacted evidence for it is sent.
+The account (`login`) is optional and holds approved rules only.
 
 Reads Claude Code transcripts (~/.claude/projects), Codex CLI rollouts (~/.codex/sessions) and OpenCode
 sessions for the given project directories (default: the current directory).
@@ -17,6 +18,9 @@ sessions for the given project directories (default: the current directory).
   orchestra-review hook install            block known mistakes live in Claude Code, and sync when a session ends
   orchestra-review holdout enable          opt-in: withhold each lesson from some sessions at random, to measure it
   orchestra-review effect                  what the holdout shows: mistake rate when a lesson was shown or withheld
+  orchestra-review login                   optional: sign in with GitHub, to have your approved rules on other computers
+  orchestra-review push | pull             save approved rules to the account; propose the account's rules here
+  orchestra-review account | logout        who is signed in; sign this computer out
   orchestra-review share > mine.json       counts and scrubbed causes only, safe to send to someone else
   orchestra-review combine a.json b.json   which mistakes recur for how many people
   orchestra-review telemetry [on|off]      the weekly anonymous usage ping (no log content); see its status"""
@@ -30,10 +34,10 @@ import sys
 
 from . import claude_code,codex,opencode
 from .fixes import fix_id,suggest
-from . import drafts,effect,holdout,hooks,share,telemetry
+from . import account,drafts,effect,holdout,hooks,share,telemetry
 from . import state as st
 from .instructions import apply,global_files,norm
-from .sync import approve,covered,place,record,reject,sync,undo
+from .sync import approve,covered,place,record,reject,sync,undo,spread
 from .report import build,mistakes,render
 
 
@@ -85,8 +89,9 @@ def main(argv=None):
     argv=sys.argv[1:] if argv is None else argv
     commands={'apply':apply_main,'share':share_main,'combine':combine_main,'sync':sync_main,'undo':undo_main,'hook':hook_main,
               'telemetry':telemetry_main,'pending':pending_main,'approve':approve_main,'reject':reject_main,'mode':mode_main,
-              'holdout':holdout_main,'effect':effect_main,'draft':draft_main,'drafting':drafting_main}
-    if argv[:1] and argv[0] in commands: return commands[argv[0]](argv[1:])
+              'holdout':holdout_main,'effect':effect_main,'draft':draft_main,'drafting':drafting_main,
+              **{name:account_main for name in ('login','logout','account','push','pull')}}
+    if argv[:1] and argv[0] in commands: return commands[argv[0]](argv if commands[argv[0]] is account_main else argv[1:])
     parser=argparse.ArgumentParser(prog='orchestra-review',description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--version',action='version',version=f'orchestra-review {version()}')
     sources(parser)
@@ -114,12 +119,12 @@ def apply_main(argv):
                         help='also write lines drafted by a model; by default only rule-based lines are written')
     sources(parser)
     args=parser.parse_args(argv)
-    fixes,keys={},{}
+    fixes,keys,wide={},{},{}
     sessions=collect(args)
-    projects={(s.source,s.id):s.project for s in sessions}
+    by_id={(s.source,s.id):s for s in sessions}
     for key,hits,members in mistakes(sessions,known=set(st.load()['fixes'])):
-        fix=suggest(key,hits,args.model,args.model_url,projects={projects.get(h) for h in hits})
-        for member in members: fixes[fix_id(member)]=fix;keys[fix_id(member)]=key  # an id from any wording finds it
+        fix=suggest(key,hits,args.model,args.model_url,projects={by_id[h].project for h in hits if h in by_id});count=spread(hits,by_id)
+        for member in members: fixes[fix_id(member)]=fix;keys[fix_id(member)]=key;wide[fix_id(member)]=count  # an id from any wording finds it
     chosen=[]
     for fid in args.ids:
         fix=fixes.get(fid)
@@ -139,6 +144,9 @@ def apply_main(argv):
         for fix in chosen:
             record(state,fix,keys[fix.id],path,'manual')
             if fix.id in written: st.log(state,'added',fix.id,path,fix.line)
+    for fix in chosen:
+        entry=state['fixes'].get(fix.id)
+        if entry: entry['projects']=max(wide[fix.id],entry.get('projects') or 0)
     st.save(state)
     for fix in chosen: print(('added   ' if fix.id in written else 'present ')+f'[{fix.id}] {fix.line}')
     print(f'→ {where}')
@@ -189,17 +197,18 @@ def undo_main(argv):
 
 def hook_main(argv):
     parser=argparse.ArgumentParser(prog='orchestra-review hook',description='Claude Code hooks.')
-    parser.add_argument('action',choices=['install','uninstall',hooks.PRE,hooks.END,hooks.START])
+    parser.add_argument('action',choices=['install','uninstall',hooks.PRE,hooks.END,hooks.START,hooks.SUBAGENT])
     parser.add_argument('--settings',default=settings_file(),help='Claude Code settings file')
     sources(parser)
     args=parser.parse_args(argv)
     if args.action==hooks.PRE: return hooks.pre_tool_use()
     if args.action==hooks.END: return hooks.session_end(lambda:collect(args))
     if args.action==hooks.START: return hooks.session_start()
+    if args.action==hooks.SUBAGENT: return hooks.subagent_start()
     if args.action=='install':
         hooks.install(args.settings)
-        print(f'Installed the PreToolUse, SessionEnd and SessionStart hooks in {args.settings} (original saved as {args.settings}.bak).')
-        print('The SessionStart hook does nothing unless you turn the holdout on.')
+        print(f'Installed the PreToolUse, SessionEnd, SessionStart and SubagentStart hooks in {args.settings} (original saved as {args.settings}.bak).')
+        print('The SessionStart and SubagentStart hooks do nothing unless you turn the holdout on.')
         print('Run `orchestra-review sync` once so the hook knows which mistakes to block.')
         telemetry.maybe_ping({'claude-code'})
         return 0
@@ -238,12 +247,17 @@ def show_pending(pending):
             saw=p.get('model_saw') or {}
             print(f"  the model's claims (unchecked): applies when: {p.get('applies_when')} · why: {p.get('rationale')} · confidence: {p.get('confidence')}")
             print(f"  the model saw: {json.dumps({k:saw.get(k) for k in ('error','examples','sessions','failures','agents','os')})}")
+        if p.get('source')=='account': print('  FROM YOUR ACCOUNT, approved on another computer. Read it before approving: it will be an instruction to your agents.')
+        if p.get('source')=='account' and p.get('fact'):
+            print(f"  it rests on: {' · '.join([p['fact']['type'],*(v for k,v in p['fact'].items() if k!='type')])} (while that is true, the hook can block calls that would fail because of it)")
+        if not p.get('sessions'):  # nothing on this computer backs it yet
+            print(f"  rule: {p.get('rule')} · would go to: {', '.join(p.get('targets') or [])}");continue
         print(f"  rule: {p.get('rule')} · {p.get('sessions')} sessions, {p.get('failures')} failures · "
               f"{', '.join(p.get('sources') or [])} · first {day(p.get('first_seen'))}, last {day(p.get('last_seen'))}")
         print(f"  error: {p.get('example')}")
         if p.get('command'): print(f"  from:  {p['command']}")
         print(f"  would go to: {', '.join(p.get('targets') or [])}")
-    print('\norchestra-review approve <id>   (or --all; LLM-drafted lines only by id)\norchestra-review reject <id>')
+    print('\norchestra-review approve <id>   (or --all; LLM-drafted lines and lines from your account only by id)\norchestra-review reject <id>')
 
 
 def show_drafts(found):
@@ -263,14 +277,17 @@ def show_drafts(found):
 def approve_main(argv):
     parser=argparse.ArgumentParser(prog='orchestra-review approve',description='Write proposed lines, exactly as sync in auto mode would.')
     parser.add_argument('ids',nargs='*',help='ids from `orchestra-review pending`')
-    parser.add_argument('--all',action='store_true',help='approve every pending rule-based line; LLM-drafted lines must be named by id')
+    parser.add_argument('--all',action='store_true',help='approve every pending rule-based line; LLM-drafted lines and lines from your account must be named by id')
     parser.add_argument('--force',action='store_true',help='also write a model draft the guardrails rejected; needs its id, and is logged')
     args=parser.parse_args(argv)
     state=st.load()
     if args.force and (args.all or not args.ids): print('--force needs the id of each draft; it never applies to --all.',file=sys.stderr);return 1
-    drafted=[i for i,p in state['pending'].items() if p.get('source')=='llm']
-    ids=[i for i in state['pending'] if i not in drafted] if args.all else args.ids
-    if args.all and drafted: print(f"{len(drafted)} LLM-drafted {'line is' if len(drafted)==1 else 'lines are'} left for you to approve by id: {' '.join(drafted)}",file=sys.stderr)
+    named={'llm':'LLM-drafted','account':'account'}  # not from a rule and logs on this computer, so each is read and named
+    byhand=[i for i,p in state['pending'].items() if p.get('source') in named]
+    ids=[i for i in state['pending'] if i not in byhand] if args.all else args.ids
+    for source,word in named.items() if args.all else ():
+        left=[i for i in byhand if state['pending'][i]['source']==source]
+        if left: print(f"{len(left)} {word} {'line is' if len(left)==1 else 'lines are'} left for you to approve by id: {' '.join(left)}",file=sys.stderr)
     if not ids: print('Nothing is waiting for review.' if args.all else 'Give an id from `orchestra-review pending`, or --all.',file=sys.stderr);return 0 if args.all else 1
     failed=0
     for fid in ids:
@@ -318,6 +335,59 @@ def mode_main(argv):
     mode,origin=st.mode(state)
     why={'setting':'saved setting','environment':'from $ORCHESTRA_REVIEW_MODE','legacy':'this install is from before review mode; set it with `orchestra-review mode review`'}[origin]
     print(f'mode: {mode} ({why})')
+    return 0
+
+
+def account_main(argv):
+    about={'login':'Sign this computer in with GitHub. Optional: everything else works without an account.',
+           'logout':'Sign this computer out. Your rules stay in the account.','account':'Who is signed in on this computer.',
+           'push':'Save the rules you approved here to your account.','pull':"Propose your account's rules here. Nothing is written until you approve it."}
+    name=argv[0]
+    parser=argparse.ArgumentParser(prog=f'orchestra-review {name}',description=about[name]+'\n\n'+account.__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
+    if name=='login': parser.add_argument('--name',default=account.computer(),help="what to call this computer on your account page (default: %(default)s)")
+    if name=='push':
+        parser.add_argument('ids',nargs='*',help='send only these rules, even if they were seen in only one project')
+        parser.add_argument('--dry-run',action='store_true',help='print exactly what would be sent; send nothing')
+        parser.add_argument('--yes',action='store_true',help='send without asking')
+    args=parser.parse_args(argv[1:])
+    try:
+        if name=='login':
+            print("An account holds your GitHub username and the rules you push. Never logs, prompts, commands or file paths.")
+            print(f'Signed in as {account.login(args.name)}. Next: orchestra-review push, or pull')
+        elif name=='logout':
+            problem=account.logout();print('Signed out on this computer.')
+            if problem: print(f'The account service still lists it ({problem}). Sign it out on the account page.',file=sys.stderr)
+        elif name=='account':
+            found=account.signed_in();print(f"Signed in as {found.get('login')} · {found['url']}/account")
+        elif name=='push':
+            return push_main(args)
+        else:
+            rows=account.fetch();state=st.load();proposed,skipped=account.propose(rows,state);st.save(state)
+            for reason,count in skipped.items(): print(f'skipped  {count}: {reason}')
+            if proposed: show_pending({i:state['pending'][i] for i in proposed})
+            else: print('Nothing new for this computer.')
+    except account.AccountError as error: print(error,file=sys.stderr);return 1
+    except KeyboardInterrupt: print('\nStopped.',file=sys.stderr);return 130
+    return 0
+
+
+def push_main(args):
+    state=st.load();unknown=[i for i in args.ids if i not in state['fixes']]
+    if unknown: print(f"Not approved on this computer: {' '.join(unknown)}",file=sys.stderr);return 1
+    lessons,single,other=account.outgoing(state,args.ids)
+    if args.dry_run: print(json.dumps({'lessons':lessons},indent=2))
+    elif lessons:
+        account.signed_in()
+        for l in lessons: print(f"[{l['id']}] {l['line']}")
+        try: agreed=args.yes or input(f"Send {'this rule' if len(lessons)==1 else f'these {len(lessons)} rules'} to your account? [y/N] ").strip().lower() in ('y','yes')
+        except EOFError: agreed=False;print()
+        if agreed: account.push(lessons);print('Saved.')
+        else: print('Nothing was sent.')
+    else: account.signed_in();print('No rules to send.')
+    if single:
+        print("\nLeft out: not seen in more than one project so far, so the name in it may be private. To send one anyway: orchestra-review push <id>",file=sys.stderr)
+        for fid in single: print(f"  [{fid}] {state['fixes'][fid]['line']}",file=sys.stderr)
+    if other: print(f"{other} more left out: not a built-in rule in its original wording, or already from your account.",file=sys.stderr)
     return 0
 
 
@@ -394,8 +464,9 @@ def holdout_main(argv):
         cfg=holdout.config(state)
         if not holdout.enabled(state): print('holdout: off');return 0
         print(f"holdout: on since {cfg.get('since')}, withholding {cfg.get('fraction'):.0%} · {len(holdout.lessons(state))} lesson(s) delivered by the hook · "
-              f"{len(st.assignments())} assignments logged in {st.home()/'assignments.jsonl'}")
+              f"{sum(1 for a in st.assignments() if a['id'])} assignments logged in {st.home()/'assignments.jsonl'}")
         if not hooks.has(args.settings,'SessionStart'): print(f'WARNING: no SessionStart hook in {args.settings}, so no session is getting the lessons. Run: orchestra-review hook install')
+        elif not hooks.has(args.settings,'SubagentStart'): print(f'WARNING: no SubagentStart hook in {args.settings}, so subagents are not getting the lessons. Run: orchestra-review hook install')
     return 0
 
 

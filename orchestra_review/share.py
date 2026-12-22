@@ -27,6 +27,19 @@ def scrub(text):
     return ' '.join(text.split())[:160]
 
 
+VENDORS=set('anthropic claude openai gpt chatgpt codex google gemini gemma meta llama qwen deepseek mistral mistralai devstral codestral xai grok moonshotai kimi zai glm minimax'.split())
+PUBLIC_WORDS=VENDORS|set('opus sonnet haiku fable mini nano pro flash lite ultra turbo max spark oss instruct chat preview latest exp thinking reasoner coder it large medium small fast'.split())
+VERSION_PART=re.compile(r'[a-z]?\d{1,8}[a-z]?')
+
+
+def model_name(name):
+    """A model's name if every part of it is a vendor's own word or a version. Anything else can hold an account number,
+    a path or a company's name."""
+    parts=[p for p in re.split(r'[^a-z0-9]+',name.lower()) if p]
+    public=lambda p:p in PUBLIC_WORDS or VERSION_PART.fullmatch(p) or p.rstrip('0123456789') in VENDORS
+    return name if parts and (parts[0].rstrip('0123456789') in VENDORS or re.fullmatch(r'o\d',parts[0])) and all(map(public,parts)) else 'other'
+
+
 def summary(sessions):
     steps=sum(len(s.steps) for s in sessions)
     failed=sum(1 for s in sessions for x in s.steps if x.ok is False)
@@ -42,7 +55,7 @@ def summary(sessions):
             'created':datetime.now(timezone.utc).strftime('%Y-%m-%d'),
             'months':months,
             'agents':dict(Counter(s.source for s in sessions)),
-            'models':sorted({m for s in sessions for m in s.models}),
+            'models':sorted({model_name(m) for s in sessions for m in s.models}),
             'sessions':len(sessions),'steps':steps,'failed_steps':failed,
             'blocked_steps':sum(1 for s in sessions for x in s.steps if x.blocked),
             'recurring_failed_steps':sum(c['failed_steps'] for c in causes),

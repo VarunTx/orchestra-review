@@ -62,7 +62,8 @@ def take(s,message):
     if message.get('type')=='user': s.prompts+=1
     if message.get('type')!='assistant': return
     model=message.get('model') or {}
-    s.model(model.get('id') if isinstance(model,dict) else model)
+    name=model.get('id') if isinstance(model,dict) else model
+    s.model(name)
     for part in message.get('content') or []:
         if not isinstance(part,dict) or part.get('type')!='tool': continue
         state=part.get('state') or {};meta=state.get('metadata') or {}
@@ -73,6 +74,7 @@ def take(s,message):
         elif state.get('status')=='completed' and meta.get('status') in (None,'completed'): ok=True
         else: ok=None
         step=Step(index=len(s.steps)+1,tool=tool,kind=kind_of(tool),target=target_of(tool,state.get('input')),
-                  ok=ok,exit_code=code,digest=digest(text),at=ms_time((part.get('time') or {}).get('created')))
+                  ok=ok,exit_code=code,digest=digest(text),at=ms_time((part.get('time') or {}).get('created')),
+                  model=name if isinstance(name,str) else None)
         if ok is False: step.error=tail(text) or (str(state['error'])[:240] if state.get('error') else None)
         s.steps.append(step)

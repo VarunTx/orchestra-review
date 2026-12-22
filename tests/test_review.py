@@ -113,3 +113,34 @@ def test_public_report_scrubs_paths_and_names():
     assert 'alex' not in text and 'acme' not in text and 'notes.md' not in text and '10.1.2.3' not in text
     assert 'alex' in json.dumps(build([s,other]))
     assert 'repeat a mistake from another session' in render(build([s,other],public=True))
+
+
+def test_failures_are_counted_per_model_even_when_a_session_switches(tmp_path):
+    def on(model,entry): entry['message']['model']=model;return entry
+    path=transcript(tmp_path/'p'/'abc.jsonl',[
+        on('model-a',call('t1','Bash',{'command':'x'})),result('t1','Exit code 1\nboom',error=True),
+        on('model-a',call('t2','Bash',{'command':'y'})),result('t2','ok'),
+        on('model-b',call('t3','Bash',{'command':'z'})),result('t3','ok'),
+        on('model-b',call('t4','Bash',{'command':'rm'})),result('t4','denied',error=True,toolDenialKind='permission-rule'),
+        on('model-b',call('t5','Bash',{'command':'sleep 9'}))])  # never finished
+    data=build([claude_code.read(path)])
+    assert data['by_model']==[{'model':'model-a','sessions':1,'calls':2,'failed':1},{'model':'model-b','sessions':1,'calls':1,'failed':0}]
+    text=render(data)
+    assert 'Failed calls by model: model-a 50.0% of 2 · model-b 0.0% of 1' in text and 'Not a ranking' in text
+
+
+def test_one_model_gets_no_per_model_line(tmp_path):
+    path=transcript(tmp_path/'p'/'abc.jsonl',[call('t1','Bash',{'command':'x'}),result('t1','ok')])
+    assert 'by model' not in render(build([claude_code.read(path)]))
+
+
+def test_model_names_that_could_identify_someone_stay_out_of_anything_public():
+    from orchestra_review.model import Session,Step
+    from orchestra_review.report import by_model
+    from orchestra_review.share import model_name,summary
+    private=['arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/acme','/Users/alex/models/acme.gguf','acme-payroll-7b','gpt-5-acme-payroll-prod','claude-acme-internal','gpt-5-123456789012']
+    s=Session(source='codex',id='x',models=['claude-opus-5-6',*private])
+    s.steps=[Step(index=i,tool='Bash',kind='shell',target='ls',ok=True,model=m) for i,m in enumerate(s.models)]
+    assert [(r['model'],r['calls']) for r in by_model([s],public=True)]==[('other',6),('claude-opus-5-6',1)]
+    assert summary([s])['models']==['claude-opus-5-6','other'] and len(by_model([s]))==7
+    for name in ('gpt-5.5-codex','openai/gpt-5.5','qwen3:4b','claude-opus-5-6[1m]','claude-haiku-5-5-20260801','o3','gpt-4o-mini','deepseek-r1','kimi-k2'): assert model_name(name)==name

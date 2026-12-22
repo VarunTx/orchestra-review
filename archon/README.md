@@ -55,6 +55,7 @@ Archon stores node outputs and attention items in its database and can route a q
 
 ## Limits
 
+- **Nothing from your account.** A rule that `pull` proposed has no evidence on this computer to show, so review it with `orchestra-review pending`.
 - **Only user-level files.** A lesson is offered only if every file it would go to is `~/.claude/CLAUDE.md` or `~/.codex/AGENTS.md` (or their `$CLAUDE_CONFIG_DIR` and `$CODEX_HOME` equivalents). Archon usually runs agents in worktrees, and a line written to a project's file in the main checkout may never reach them. Lessons for a project file, or for OpenCode's global file, are counted in the question and left for `orchestra-review pending`.
 - **Logs read.** `sync` runs with its defaults: Claude Code and Codex logs, and OpenCode sessions for the run's working directory if `opencode` is installed.
 - **The holdout randomizes per Claude session, and one Archon run is many sessions.** Each AI node of an Archon workflow starts its own Claude Code session, so within one run some nodes are shown a lesson and others have it withheld. `effect` compares sessions, not Archon runs.

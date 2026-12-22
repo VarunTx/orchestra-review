@@ -105,7 +105,7 @@ def take(s,entry,payload,at,pending):
             command=' ; '.join(' '.join(c.split()) for c in cmds) or None
         else: command=command_of(name,payload.get('arguments')) if name in SHELL_FUNCTIONS else None
         step=Step(index=len(s.steps)+1,tool=name,kind='shell' if command else ('edit' if name=='apply_patch' else 'other'),
-                  target=command or name,at=at)
+                  target=command or name,at=at,model=s.using)
         s.steps.append(step);pending[payload.get('call_id')]=step
     elif ptype in ('function_call_output','custom_tool_call_output') and payload.get('call_id') in pending:
         step=pending.pop(payload['call_id'])
