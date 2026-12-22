@@ -11,6 +11,7 @@ import psycopg
 from psycopg_pool import PoolTimeout
 import pytest
 
+import fake_github
 from account.app import PER_MINUTE,POLLS_PER_MINUTE,SIGN_INS_PER_MINUTE,UPLOADS_PER_MINUTE,create_app
 from account.db import MAX_LESSONS
 
@@ -85,7 +86,27 @@ def test_a_code_without_the_matching_verifier_is_refused(service,browser):
     state=client.cookies['login'].split('.')[0]
     client.cookies.clear();client.cookies.set('login',state+'.another-verifier')
     reply=client.get(link)
-    assert reply.status_code==502 and 'refused the sign-in code' in reply.text and not rows(service,'SELECT 1 FROM users')
+    assert reply.status_code==400 and 'already used or has expired' in reply.text and not rows(service,'SELECT 1 FROM users')
+
+
+def test_a_sign_in_link_opened_twice_says_to_start_again(service,browser):
+    """A browser warning can throw away the first answer, cookies included, and then load the same link again. The answer
+    must not be a 502 or 504: Cloudflare puts its own error page in place of those, so nobody would see ours."""
+    client=browser();client.follow_redirects=False
+    link=client.get(client.get('/login').headers['location']).headers['location'];started=client.cookies['login']
+    assert client.get(link).status_code==303
+    client.cookies.clear();client.cookies.set('login',started)
+    again=client.get(link)
+    assert again.status_code==400 and 'already used or has expired' in again.text and 'href="/"' in again.text and 'session' not in client.cookies
+    client.cookies.clear();client.follow_redirects=True
+    assert 'octo-sam' in client.get('/login').text and len(rows(service,'SELECT 1 FROM users'))==1
+
+
+def test_a_wrong_client_secret_is_our_fault_and_is_logged(service,browser,monkeypatch,capfd):
+    monkeypatch.setattr(fake_github,'CLIENT_SECRET','changed-on-github')
+    reply=browser().get('/login')
+    assert reply.status_code==503 and 'already used' not in reply.text and not rows(service,'SELECT 1 FROM users')
+    assert 'incorrect_client_credentials' in capfd.readouterr().out
 
 
 def test_a_renamed_person_keeps_their_account_and_a_reused_name_gets_a_new_one(service,browser):
@@ -225,7 +246,7 @@ def test_a_slow_github_does_not_stop_the_rest(service,browser):
             assert browser().get('/healthz').status_code==200 and time.monotonic()-start<.5
             codes=[p.result().status_code for p in polls]
     finally: service.github.state.delay=0
-    assert set(codes)=={202,502,429}
+    assert set(codes)=={202,503,429}
 
 
 def test_a_database_that_is_down_gives_a_short_answer(service,browser,monkeypatch):
