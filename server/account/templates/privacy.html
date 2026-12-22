@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Privacy{% endblock %}
+{% block main %}
+<section class="hero">
+  <h1>What an account stores</h1>
+  <p class="lede">This page covers the optional account only. The tool itself runs on your computer and works without one.</p>
+</section>
+<section>
+  <h2>Stored</h2>
+  <ul class="plain">
+    <li>Your GitHub username and GitHub's number for you.</li>
+    <li>When you first signed in.</li>
+    <li>Each rule you push: its text, its type, the date you approved it, and the fact it rests on, such as "<code>jq</code> is missing".</li>
+    <li>Each browser or computer you signed in from: a short name (such as "macOS"), when you signed in, when it was last used and when it expires. We keep a scrambled copy (a hash) of its sign-in token, not the token.</li>
+  </ul>
+</section>
+<section>
+  <h2>Never sent here</h2>
+  <ul class="plain">
+    <li>Session logs, prompts, code, commands, error messages or file paths.</li>
+    <li>Rules drafted by a model or reworded by hand. Only built-in rules are sent.</li>
+  </ul>
+  <p>A rule's text can name a program, script or Python module, and that could be one of your own. So <code>orchestra-review push</code> leaves out a rule unless it can tell that two projects ran into it, or you name that rule. It shows you the rules and asks before it sends them, unless you run it with <code>--yes</code>.</p>
+  <p>We don't ask GitHub for your email address. If your GitHub profile shows one publicly, GitHub's answer includes it and we discard it.</p>
+</section>
+<section>
+  <h2>Who sees it</h2>
+  <p>Only you, Varun Talari, who runs the service, and the companies whose computers it and its database run on. It is not sold or shared, and there are no trackers. Our own logs record that a sign-in, a deletion or an error happened, with no username and no address. To stop abuse, requests are counted per address each minute. The count is kept in memory only, never in the database or our logs. Cloudflare sits in front of the site and can see the traffic, as it can for any website it protects.</p>
+</section>
+<section>
+  <h2>How long</h2>
+  <p>Until you delete it. Deleting your account removes everything above from the live database at once. Browsers are signed out after {{ days.web }} days and computers after {{ days.cli }}.</p>
+  <p>One cookie keeps you signed in. A second lasts up to ten minutes while you sign in.</p>
+</section>
+<section>
+  <h2>Questions</h2>
+  <p>Open an issue on <a href="https://github.com/VarunTx/orchestra-review/issues">GitHub</a>.</p>
+</section>
+{% endblock %}
