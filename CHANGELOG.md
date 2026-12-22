@@ -16,7 +16,7 @@ Randomized holdout (opt-in, Claude Code only):
 - **Subagents get what their session got,** through a SubagentStart hook. Without it, turning the holdout on would have taken every lesson away from every subagent, because Claude Code does not pass SessionStart context on to them. If you turned the holdout on from `main` before this, run `orchestra-review hook install` again; `holdout status` warns you.
 - Run once inside Claude Code 2.1.116 on 2026-12-21, with one lesson shown and one withheld: the main session and its subagent both saw only the shown one, and the hook's `session_id` was the transcript's file name.
 
-Optional account (the service is not live yet):
+Optional account (the service is live for testing at https://account.varuntx.us):
 - `orchestra-review login`, `logout`, `account`, `push` and `pull`. `push` saves approved built-in rules, after showing them and asking; one not known to come from two projects is left out unless you name its id, because the program or module in it may be private. `pull` proposes them on another computer. Signing in uses GitHub's device code, asks for no permissions, and keeps only this service's own token, in a file only you can read. No hook ever contacts the account.
 - A pulled rule is always a pending proposal, in `auto` mode too, and `approve --all` skips it. Rules that are malformed, untrue on this computer, already in place or turned down here before are skipped.
 - The service ([`server/`](server/)): FastAPI and Postgres, with GitHub sign-in on the web, an account page (rules, signed-in computers, download, delete) and a privacy page.

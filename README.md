@@ -72,7 +72,7 @@ orchestra-review pull                     # propose the account's rules on this 
 
 ## The optional account
 
-**Coming in 0.4.0; the service is not live yet.** Everything above works without one. An account keeps the rules you approved, so another computer can be offered them.
+**Coming in 0.4.0.** The service is live for testing at [account.varuntx.us](https://account.varuntx.us); until the release, its commands are only on `main`. Everything above works without an account. An account keeps the rules you approved, so another computer can be offered them.
 
 - **What it holds:** your GitHub username and number, and for each rule its text, type, approval date and the fact it rests on ("`jq` is missing"). Never logs, prompts, commands, error text or file paths.
 - **A rule can name something private.** Its text names a program, script or Python module, and that could be one of yours. So only built-in rules known to come from two or more projects are sent (all worktrees of a git repository count as one); `push` lists the rest, and sends one of those only if you name its id. It always shows the rules and asks first.

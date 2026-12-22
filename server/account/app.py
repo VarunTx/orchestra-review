@@ -250,10 +250,11 @@ def create_app(database_url,client_id,client_secret,base_url,github_url='https:/
         expected,_,verifier=request.cookies.get(login_cookie,'').partition('.')
         if not expected or not hmac.compare_digest(expected.encode(),state.encode()): raise HTTPException(400,'This sign-in link has expired or was not started in this browser. Start again from the home page.')
         if not code: raise HTTPException(400,'GitHub did not complete the sign-in.')
-        who=github.exchange(code,verifier,callback)
+        who,refused=github.exchange(code,verifier,callback)
         if not who:
-            log('code refused')
-            raise HTTPException(400,'This sign-in link was already used or has expired. Go back to the start and sign in again.')
+            log('sign-in refused',reason=refused)
+            raise HTTPException(400,'GitHub needs you to verify your primary email address first. Do that in your GitHub email settings, then sign in again.' if refused=='unverified_user_email'
+                                else 'This sign-in link was already used or has expired. Go back to the start and sign in again.')
         before=visitor(request)
         if before: db.end_session(before['id'],before['session'])
         response=RedirectResponse('/account',303)

@@ -102,6 +102,12 @@ def test_a_sign_in_link_opened_twice_says_to_start_again(service,browser):
     assert 'octo-sam' in client.get('/login').text and len(rows(service,'SELECT 1 FROM users'))==1
 
 
+def test_an_unverified_github_email_says_what_to_do(service,browser):
+    service.github.state.refuse='unverified_user_email'
+    reply=browser().get('/login')
+    assert reply.status_code==400 and 'verify your primary email address' in reply.text and not rows(service,'SELECT 1 FROM users')
+
+
 def test_a_wrong_client_secret_is_our_fault_and_is_logged(service,browser,monkeypatch,capfd):
     monkeypatch.setattr(fake_github,'CLIENT_SECRET','changed-on-github')
     reply=browser().get('/login')

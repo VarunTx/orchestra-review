@@ -17,6 +17,7 @@ def create(redirect_uri):
     app.state.person={'id':1001,'login':'octo-sam'}  # who is "at the keyboard" on GitHub
     app.state.codes,app.state.tokens,app.state.devices={}, {}, {}
     app.state.delay=0  # seconds GitHub takes to answer
+    app.state.refuse=None  # an error code to answer a web sign-in with
     state=app.state
 
     @app.get('/login/oauth/authorize')
@@ -44,6 +45,7 @@ def create(redirect_uri):
             if not entry['person']: return {'error':entry['error']}
             person=state.devices.pop(form['device_code'])['person']
         else:
+            if state.refuse: return {'error':state.refuse}
             found=state.codes.pop(form.get('code'),None)  # a code works once
             digest=base64.urlsafe_b64encode(hashlib.sha256(form.get('code_verifier','').encode()).digest()).rstrip(b'=').decode()
             if form.get('redirect_uri')!=redirect_uri or not found or found[0]!=digest: return {'error':'bad_verification_code'}
