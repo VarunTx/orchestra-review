@@ -175,10 +175,10 @@ def create_app(database_url,client_id,client_secret,base_url,github_url='https:/
         return await problem(request,HTTPException(503,'The account service can’t reach its database. Try again in a minute.'))
 
     @app.exception_handler(GitHubError)
-    async def github_problem(request,error):
+    async def github_problem(request,error):  # 503, not 502: Cloudflare shows its own page in place of a 502 or 504
         log('github error',detail=str(error))
-        if request.url.path.startswith('/api/'): return JSONResponse({'detail':f'{error}. Try again.'},502)
-        return page(request,'message.html',502,title='GitHub sign-in failed',text=f'{error}. Go back and try again.')
+        if request.url.path.startswith('/api/'): return JSONResponse({'detail':f'{error}. Try again.'},503)
+        return page(request,'message.html',503,title='GitHub sign-in failed',text=f'{error}. Go back and try again.')
 
     def at_most(limit):
         """A tighter limit for one route. Async, so that refusing a request never waits for a worker thread."""
@@ -251,6 +251,9 @@ def create_app(database_url,client_id,client_secret,base_url,github_url='https:/
         if not expected or not hmac.compare_digest(expected.encode(),state.encode()): raise HTTPException(400,'This sign-in link has expired or was not started in this browser. Start again from the home page.')
         if not code: raise HTTPException(400,'GitHub did not complete the sign-in.')
         who=github.exchange(code,verifier,callback)
+        if not who:
+            log('code refused')
+            raise HTTPException(400,'This sign-in link was already used or has expired. Go back to the start and sign in again.')
         before=visitor(request)
         if before: db.end_session(before['id'],before['session'])
         response=RedirectResponse('/account',303)

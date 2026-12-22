@@ -45,9 +45,11 @@ class GitHub:
             'code_challenge':challenge(verifier),'code_challenge_method':'S256'})
 
     def exchange(self,code,verifier,redirect_uri):
+        """Who signed in, or None if the code was already used or has expired."""
         data=self._json('POST',f'{self.web}/login/oauth/access_token',data={
             'client_id':self.client_id,'client_secret':self.client_secret,'code':code,'redirect_uri':redirect_uri,'code_verifier':verifier})
-        if not data.get('access_token'): raise GitHubError('GitHub refused the sign-in code')
+        if data.get('error')=='bad_verification_code': return None
+        if not data.get('access_token'): raise GitHubError(f"GitHub refused the sign-in ({str(data.get('error') or 'no reason given')[:60]})")
         return self.who(data['access_token'])
 
     def start_device(self):

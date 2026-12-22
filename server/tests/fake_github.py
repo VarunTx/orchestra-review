@@ -37,7 +37,7 @@ def create(redirect_uri):
     @app.post('/login/oauth/access_token')
     async def token(request:Request):
         form=await request.form();await asyncio.sleep(state.delay)
-        if form.get('client_id')!=CLIENT_ID: return {'error':'incorrect_client_credentials'}
+        if form.get('client_id')!=CLIENT_ID or 'device_code' not in form and form.get('client_secret')!=CLIENT_SECRET: return {'error':'incorrect_client_credentials'}
         if 'device_code' in form:
             entry=state.devices.get(form['device_code'])
             if not entry: return {'error':'incorrect_device_code'}
@@ -46,7 +46,7 @@ def create(redirect_uri):
         else:
             found=state.codes.pop(form.get('code'),None)  # a code works once
             digest=base64.urlsafe_b64encode(hashlib.sha256(form.get('code_verifier','').encode()).digest()).rstrip(b'=').decode()
-            if form.get('client_secret')!=CLIENT_SECRET or form.get('redirect_uri')!=redirect_uri or not found or found[0]!=digest: return {'error':'bad_verification_code'}
+            if form.get('redirect_uri')!=redirect_uri or not found or found[0]!=digest: return {'error':'bad_verification_code'}
             person=found[1]
         value='gho_'+secrets.token_hex(18);state.tokens[value]=person
         return {'access_token':value,'token_type':'bearer','scope':''}
