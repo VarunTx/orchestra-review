@@ -45,6 +45,20 @@ docker run --rm -i -e DATABASE_URL postgres:18-alpine sh -c 'pg_restore --no-own
 
 Then delete any account that was deleted after the backup was made: a restore brings it back.
 
+## Alerts
+
+[Healthchecks.io](https://healthchecks.io) sends an email when it stops hearing "all is well", so it also notices when the whole machine is off. Three cron lines report to it, each to its own check:
+
+```
+*/5 * * * * /path/to/watch.sh https://hc-ping.com/<sites> https://account.varuntx.us https://review.varuntx.us
+7 * * * * /path/to/watch.sh https://hc-ping.com/<database> https://account.varuntx.us/readyz
+17 3 * * * REPORT_URL=https://hc-ping.com/<backup> /path/to/backup.sh >>~/orchestra-review-backups/log 2>&1
+```
+
+Give each `watch.sh` check a grace time a little longer than the time between runs, so that one bad moment sends no email. After setting one up, look for its first report on the site: a mistyped address also gets the answer 200. [`watch.sh`](watch.sh) leaves a note in the check's log saying which address failed.
+
+Anyone who has a check's address can report to it, so keep the real ones out of the repository.
+
 ## Design choices
 
 - **Nothing from the account is trusted by the command line.** Pulled rules become proposals that a person approves by id.
@@ -58,4 +72,3 @@ Then delete any account that was deleted after the backup was made: a restore br
 On 2026-12-22 these worked on the live service: GitHub sign-in in a browser and from the command line, `push`, `pull`, `logout`, and restoring a real backup into a throwaway database. The responses checked that day set no Cloudflare cookie; if that changes, the privacy page has to name it.
 
 - Not tried from two real computers: the second one was another folder on the same Mac.
-- Nothing raises an alarm when the service is down or a nightly backup fails.
