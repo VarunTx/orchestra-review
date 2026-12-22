@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block main %}
+<section class="hero">
+  <h1>Keep your approved rules on every computer.</h1>
+  <p class="lede">Orchestra Review works without an account. Sign in only if you want the rules you approved on one computer to be offered on another.</p>
+  <p><a class="button" href="/login">Sign in with GitHub</a></p>
+  <p class="promise"><span class="dot" aria-hidden="true"></span>Your logs never come here.</p>
+</section>
+<section>
+  <h2>In your terminal</h2>
+  <div class="cmd"><code>orchestra-review login</code></div>
+  <p class="hint">Then <code>orchestra-review push</code> saves your approved rules, and <code>orchestra-review pull</code> offers them on another computer. Nothing is written there until you approve it.</p>
+</section>
+<section>
+  <h2>What GitHub shares</h2>
+  <p>Only your public profile. We keep your username and GitHub's number for you, and ask for no access to your repositories or email. <a href="/privacy">Everything we store</a>.</p>
+</section>
+{% endblock %}

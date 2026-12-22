@@ -36,7 +36,7 @@ In the first two rows the agent hit the same wall 1.2 to 1.4 times per affected 
 
 [`sensitivity.py`](sensitivity.py) recomputes the share of repeated failures under stricter definitions ([`sensitivity.json`](sensitivity.json)). Each cell shows two numbers:
 - **in-sample:** the share of failures whose cause appears in at least that many repositories;
-- **held-out:** the repositories are split at random into halves, causes are learned from one half, and failures are counted in the other. Every counted failure is in a repository the causes were not learned from. This is the mean of ten splits (five random splits, both directions).
+- **held-out:** the repositories are split at random into halves, causes are learned from one half, and failures are counted in the other. Every counted failure is in a repository the causes were not learned from. This is the mean over five random splits, each used in both directions (ten measurements, not ten independent splits).
 
 The denominator is failures with an identifiable cause (196,308 of 386,869 failed calls).
 
@@ -50,10 +50,10 @@ The denominator is failures with an identifiable cause (196,308 of 386,869 faile
 What this says:
 - **The original 41% is the loosest definition.** It counts a failure when its cause appears in just one other repository, and it counts every failure of that cause, including the first.
 - **Over all failed calls**, including those whose last line names no cause, that loosest figure is 21%.
-- **Held out, the strongest definition that still means something is 30%** (range 29–31%). Leaving out generic code exceptions and requiring the cause in 10 or more other repositories, 30% of failures in unseen repositories were already known. This is the headline used in the README.
+- **Held out, the strongest definition that still means something is 30%** (range 29–31%). Leaving out generic code exceptions and requiring the cause in 10 or more other repositories, 30% of failures in unseen repositories were already known. This is the headline used in the README. Its denominator is failures with an identifiable cause that are not generic code exceptions: 153,656, or 40% of all 386,869 failed calls. Over every failed call, the in-sample share for this row is 13%.
 - **One cause dominates.** OpenHands' `view_range` error is 37% of the loosest count of repeated failures.
 - **Most of the held-out share is OpenHands' own tool interface.** Its file viewer, its editor and how its shell tool parses `find -exec \;` account for most of it. Without those, the held-out share at 10+ repositories is 5.5%. These mistakes are specific to one agent, which is why Orchestra Review finds yours from your own logs instead of shipping a fixed list. It is also why these numbers say nothing about how often Claude Code or Codex make the same mistakes.
-- **Rule coverage is in-sample.** Of the 30%-row failures, 85% are covered by the nine shipped rules, but those rules were mined from this same data.
+- **Rule coverage is in-sample.** Of the 30%-row failures, 85% are covered by the built-in rules. That counts every built-in rule, not only the nine mined here, and those nine were mined from this same data.
 
 ## Replaying the blocking hook
 

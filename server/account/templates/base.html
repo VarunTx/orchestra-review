@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% block title %}Your account{% endblock %} · Orchestra Review</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/account.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <span class="brand">orchestra-review</span>
+    <nav>
+      <a href="https://review.varuntx.us">Try it</a>
+      <a href="https://github.com/VarunTx/orchestra-review">GitHub</a>
+      <a href="/privacy">Privacy</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+{% block main %}{% endblock %}
+</main>
+<footer class="wrap foot">
+  <p>Built by <a href="https://varuntx.us">Varun Talari</a>. The account is optional, and its code is <a href="https://github.com/VarunTx/orchestra-review/tree/main/server">open source</a>.</p>
+</footer>
+</body>
+</html>

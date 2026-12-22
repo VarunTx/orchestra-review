@@ -37,6 +37,28 @@ def targets(hits,sessions,global_only=False):
     return chosen
 
 
+def repository(folder):
+    """The main checkout of the git repository a folder is in, so that all its worktrees count as one, or else the
+    folder itself. None if it is gone or is the home folder: neither says which project it was."""
+    home=Path.home()
+    if folder==home or not folder.is_dir(): return None
+    for at in (folder,*folder.parents):
+        if at==home: break
+        git=at/'.git'
+        if git.is_dir(): return at.resolve()
+        if git.is_file():  # a worktree: "gitdir: <main>/.git/worktrees/<name>"
+            try: where=(at/git.read_text(encoding='utf-8').partition('gitdir:')[2].strip()).resolve()
+            except (OSError,ValueError): return at.resolve()
+            return where.parents[2] if where.parent.name=='worktrees' and len(where.parents)>2 else at.resolve()
+    return folder.resolve()
+
+
+def spread(hits,by_id):
+    """How many separate projects a mistake was certainly seen in. A folder inside another one is the same project."""
+    found={repository(Path(p)) for p in {by_id[h].project for h in hits if h in by_id} if p}-{None}
+    return sum(1 for p in found if not found&set(p.parents))
+
+
 def record(state,fix,key,path,how,added=None,held=False):
     """Remembers where a line is. `held`: the SessionStart hook delivers it, so it is in no file (see holdout.py)."""
     entry=state['fixes'].get(fix.id) or {'line':fix.line,'key':list(key) if key else None,'fact':fact(key) if key else None,
@@ -117,7 +139,8 @@ def sync(sessions,state=None,dry_run=False,minimum=AUTO_MIN_SESSIONS,global_only
     by_id={(s.source,s.id):s for s in sessions}
     known=lambda key:fix_id(key) in state['fixes']
     for key,hits,members in group(signatures,family,known):
-        fid=fix_id(key);ids={fix_id(k) for k in members}
+        fid=fix_id(key);ids={fix_id(k) for k in members};projects=spread(hits,by_id)
+        if fid in state['fixes'] and not dry_run: state['fixes'][fid]['projects']=max(projects,state['fixes'][fid].get('projects') or 0)
         if len(hits)<minimum: continue
         fix=rule_fix(key)
         if not fix: continue
@@ -145,7 +168,7 @@ def sync(sessions,state=None,dry_run=False,minimum=AUTO_MIN_SESSIONS,global_only
             continue
         for path in paths:
             changes.append(('added',fid,str(path),fix.line))
-            if not dry_run: place(state,fix,key,path,'auto')
+            if not dry_run: place(state,fix,key,path,'auto');state['fixes'][fid]['projects']=projects
         drop('added by sync in auto mode')
     if not dry_run: st.save(state)
     return changes
@@ -159,7 +182,7 @@ def evidence(key,hits,by_id,fix,paths):
     last=max((s.ended or s.started for s in seen if s.ended or s.started),default=None)
     clip=lambda text,limit:' '.join(redact(text or '').split())[:limit]
     return {'line':fix.line,'family':norm(fix.line),'rule':category(key),'key':list(key),'fact':fact(key),
-            'sessions':len(hits),'failures':len(steps),'example':clip(steps[0].error,300),'command':clip(steps[0].target,200),
+            'sessions':len(hits),'projects':spread(hits,by_id),'failures':len(steps),'example':clip(steps[0].error,300),'command':clip(steps[0].target,200),
             'first_seen':first.isoformat() if first else None,'last_seen':last.isoformat() if last else None,
             'sources':sorted({h[0] for h in hits}),'targets':[str(p) for p in paths]}
 
@@ -190,6 +213,9 @@ def approve(fid,state):
         if path not in global_files().values() and not path.is_file(): continue  # never create a file inside a project
         place(state,fix,key,path,'approved');written.append(str(path))
     state['pending'].pop(fid,None);state['rejected'].pop(fid,None)
+    if proposal.get('source')=='account' and fid in state['fixes']:  # there is no local error behind it, so its fact is kept as it came
+        state['fixes'][fid]['fact']=state['fixes'][fid].get('fact') or proposal.get('fact')
+    if proposal.get('projects') and fid in state['fixes']: state['fixes'][fid]['projects']=proposal['projects']
     drafted=proposal.get('source')=='llm'
     if drafted and fid in state['fixes']:  # stays labelled after it is written, so `effect` and the log can tell
         state['fixes'][fid].update(source='llm',model=proposal.get('model'),forced=bool(proposal.get('forced')))

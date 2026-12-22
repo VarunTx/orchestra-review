@@ -60,7 +60,7 @@ def compare(shown,withheld,minimum=MIN_ARM):
 
 def measure(sessions,state=None,minimum=MIN_ARM):
     """One row per lesson that has assignments. Only Claude Code's main sessions count: the hook's session id is the
-    main session's, and whether a subagent receives the added context is not documented."""
+    main session's, and a subagent gets whatever its session was given."""
     state=state if state is not None else st.load()
     arms={}
     for a in st.assignments():  # the first assignment a session got is the one it keeps

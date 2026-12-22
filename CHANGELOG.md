@@ -13,7 +13,22 @@ Randomized holdout (opt-in, Claude Code only):
 - `orchestra-review holdout enable [--fraction 0.2]` moves orchestra-review's marked lines out of `~/.claude/CLAUDE.md` (after a backup) and delivers them through a SessionStart hook, withholding each lesson from a hashed, salted fraction of sessions. Assignments are appended to `~/.orchestra-review/assignments.jsonl`. `holdout disable` puts the lines back. Codex and OpenCode files are unchanged.
 - **Withheld means unprotected:** a session without a lesson can make that mistake, and the PreToolUse hook does not block it there.
 - `orchestra-review effect` compares the mistake rate when shown against withheld: Newcombe 95% interval for the difference, two-sided Fisher exact p-value, and "too few sessions" below 10 per group. It reports both sessions that tried the action (not purely random, see README) and all assigned sessions.
-- **Unverified:** the hook's input and output format were checked against the Claude Code hooks reference on 2026-11-30, but the hook has not been run inside Claude Code. The reference does not say that `session_id` matches the transcript file name, or whether subagents receive the added context.
+- **Subagents get what their session got,** through a SubagentStart hook. Without it, turning the holdout on would have taken every lesson away from every subagent, because Claude Code does not pass SessionStart context on to them. If you turned the holdout on from `main` before this, run `orchestra-review hook install` again; `holdout status` warns you.
+- Run once inside Claude Code 2.1.116 on 2026-12-21, with one lesson shown and one withheld: the main session and its subagent both saw only the shown one, and the hook's `session_id` was the transcript's file name.
+
+Optional account (the service is not live yet):
+- `orchestra-review login`, `logout`, `account`, `push` and `pull`. `push` saves approved built-in rules, after showing them and asking; one not known to come from two projects is left out unless you name its id, because the program or module in it may be private. `pull` proposes them on another computer. Signing in uses GitHub's device code, asks for no permissions, and keeps only this service's own token, in a file only you can read. No hook ever contacts the account.
+- A pulled rule is always a pending proposal, in `auto` mode too, and `approve --all` skips it. Rules that are malformed, untrue on this computer, already in place or turned down here before are skipped.
+- The service ([`server/`](server/)): FastAPI and Postgres, with GitHub sign-in on the web, an account page (rules, signed-in computers, download, delete) and a privacy page.
+
+Report:
+- **Failed calls by model,** when more than one model made calls, also as `by_model` in `--json`. It is not a ranking: each model did different work.
+- `--public` and `share` show only model names that look like a vendor's own, and `other` for the rest: a private deployment's name can hold an account number or a path.
+
+Corrected claims (README, website, research page):
+- "Nearly a third of failures" now says what it is a share of: failures with a clear cause that are not generic code errors, which is 40% of all failed calls. Over every failed call it is about one in eight.
+- "85% … in the nine rules that ship" counted every built-in rule, not only the nine mined ones. "Ten random splits" was five splits, each used in both directions.
+- The README's command list separates what is on PyPI from what is only on `main`, and the author's own numbers are updated to 2026-12-21. The zsh-glob line still fails in 19% of sessions that use a glob, so a line alone is not enough for it.
 
 Archon workflow pack (unverified: written from Archon's documentation, not run by Archon):
 - [`archon/`](archon/) is a workflow pack for [Archon](https://github.com/coleam00/Archon), installed with `archon plugin add VarunTx/orchestra-review/archon`. `review-lessons` runs `sync --review`, asks which pending lessons to approve in a `multi_select` attention wait, approves only those and leaves the rest pending. `lesson-effect` prints `effect`. `.pack/pack.yaml` recommends a daily run.

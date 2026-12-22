@@ -20,6 +20,7 @@ class Step:
     error:str|None=None
     digest:str|None=None
     at:datetime|None=None
+    model:str|None=None  # which model made the call; a session can switch models part-way
 
 
 @dataclass
@@ -31,6 +32,7 @@ class Session:
     started:datetime|None=None
     ended:datetime|None=None
     models:list[str]=field(default_factory=list)
+    using:str|None=None  # the model named last while reading: `models` lists each once, so its last entry can be an older one
     steps:list[Step]=field(default_factory=list)
     prompts:int=0
     skipped_lines:int=0
@@ -41,7 +43,9 @@ class Session:
         if self.ended is None or at>self.ended: self.ended=at
 
     def model(self,name):
-        if isinstance(name,str) and name and name not in self.models: self.models.append(name)
+        if not isinstance(name,str) or not name: return
+        self.using=name
+        if name not in self.models: self.models.append(name)
 
 
 def kind_of(tool):

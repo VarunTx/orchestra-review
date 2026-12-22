@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="account-head">
+  <h1>{{ user.login }}</h1>
+  <form method="post" action="/logout"><button type="submit">Sign out</button></form>
+</div>
+
+<section>
+  <h2>Your rules ({{ lessons|length }})</h2>
+  {% if lessons %}
+  <p class="hint">Removing a rule here stops it being offered on other computers. It stays in any instruction file it is already in, and comes back if you push it again.</p>
+  <ul class="rows">
+    {% for l in lessons %}
+    <li>
+      <span class="what">{{ l.line }}<span class="when">{{ l.rule }} · approved {{ l.added.strftime('%-d %B %Y') }}</span></span>
+      <form method="post" action="/account/lessons/{{ l.id }}/delete"><button type="submit" aria-label="Remove rule {{ l.id }}">Remove</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>No rules yet. On the computer where you approved some, run:</p>
+  <div class="cmd"><code>orchestra-review login &amp;&amp; orchestra-review push</code></div>
+  {% endif %}
+</section>
+
+<section>
+  <h2>Where you're signed in ({{ sessions|length }})</h2>
+  <ul class="rows">
+    {% for s in sessions %}
+    <li>
+      <span class="what">{{ s.name }}{% if s.id == user.session %} (this browser){% endif %}<span class="when">Last used {{ s.last_used_at.strftime('%-d %B %Y') }} · signed in {{ s.created_at.strftime('%-d %B %Y') }}</span></span>
+      <form method="post" action="/account/sessions/{{ s.id }}/end"><button type="submit" aria-label="Sign out {{ s.name }}">Sign out</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="hint">Don't recognise one? Sign it out here. It loses access at once.</p>
+</section>
+
+<section>
+  <h2>Your data</h2>
+  <p><a href="/account/export">Download everything stored about you</a> (JSON, without the hashes of your sign-in tokens).</p>
+  <div class="danger">
+    <form method="post" action="/account/delete">
+      <label>To delete your account, type <strong>{{ user.login }}</strong>
+        <input name="confirm" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+      <button type="submit">Delete my account</button>
+    </form>
+  </div>
+  <p class="hint">This deletes your account, rules and sign-ins at once and can't be undone. Files on your own computers don't change.</p>
+</section>
+{% endblock %}

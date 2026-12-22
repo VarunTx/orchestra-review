@@ -231,3 +231,52 @@ def test_effect_counts_by_arm_among_sessions_that_tried(isolated):
 def test_effect_without_a_holdout_says_so(isolated,capsys):
     assert cli.main(['effect','--claude-dir',str(isolated/'none'),'--codex-dir',str(isolated/'none'),'--source','claude-code'])==0
     assert 'holdout is off' in capsys.readouterr().out
+
+
+def subagent(sid):
+    out=io.StringIO()
+    payload={'session_id':sid,'transcript_path':f'/x/projects/p/{sid}.jsonl','hook_event_name':'SubagentStart','agent_id':'a1','agent_type':'Explore'}
+    assert hooks.subagent_start(io.StringIO(json.dumps(payload)),out)==0
+    return json.loads(out.getvalue()) if out.getvalue() else None
+
+
+def test_a_subagent_gets_exactly_what_its_session_got(isolated):
+    enabled(isolated,fraction=0.5)
+    arms={f's{i}':bool(start(f's{i}')) for i in range(30)}
+    logged=len(st.assignments())
+    assert {sid:bool(subagent(sid)) for sid in arms}==arms and set(arms.values())=={True,False}
+    assert len(st.assignments())==logged  # a subagent is not a session of its own in the comparison
+    output=subagent(next(sid for sid,shown in arms.items() if shown))
+    assert output['hookSpecificOutput']['hookEventName']=='SubagentStart' and 'jq' in output['hookSpecificOutput']['additionalContext']
+    assert subagent('a session that started before the holdout')  # the line has left CLAUDE.md, so it is shown here
+
+
+def test_a_subagent_gets_nothing_its_session_was_not_given(isolated):
+    enabled(isolated,fraction=0)
+    assert start('early')
+    state=st.load();fid,entry=next(iter(state['fixes'].items()))
+    state['fixes']['0badcafe']={**entry,'line':'`yq` is not installed on this machine.'};st.save(state)  # added while the session runs
+    text=subagent('early')['hookSpecificOutput']['additionalContext']
+    assert 'jq' in text and 'yq' not in text
+    st.record_assignments([{'at':st.now(),'session':'full','id':i,'arm':'omitted'} for i in state['fixes']])  # there was no room for any
+    assert subagent('full') is None
+    kept=st.load();st.save({**kept,'fixes':{}})
+    assert start('empty') is None  # no rules yet when it started
+    st.save(kept);assert subagent('empty') is None
+
+
+def test_the_subagent_hook_is_silent_while_the_holdout_is_off_and_fails_open(isolated):
+    sync(jq(3),mode='auto')
+    assert subagent('abc') is None
+    out=io.StringIO()
+    assert hooks.subagent_start(io.StringIO('not json'),out)==0 and out.getvalue()==''
+
+
+def test_status_warns_when_an_older_install_has_no_subagent_hook(isolated,capsys):
+    sync(jq(3),mode='auto')
+    assert cli.main(['holdout','enable'])==0
+    settings=isolated/'claude'/'settings.json'
+    assert hooks.has(settings,'SubagentStart')
+    data=json.loads(settings.read_text());del data['hooks']['SubagentStart'];settings.write_text(json.dumps(data))
+    capsys.readouterr()
+    assert cli.main(['holdout','status'])==0 and 'SubagentStart' in capsys.readouterr().out

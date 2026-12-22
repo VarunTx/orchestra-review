@@ -6,10 +6,11 @@ from .detectors import by_signature,group
 from .fixes import exposure,family,fix_id,suggest
 from .instructions import global_files,governed,markers,measure
 from .redact import redact
-from .share import scrub
+from .share import model_name,scrub
 from . import state as st
 from .sync import AUTO_MIN_SESSIONS
 
+MODELS_SHOWN=5
 FEW_SESSIONS=5  # below this, say so: a mistake needs two sessions to count as repeated
 
 
@@ -52,6 +53,7 @@ def build(sessions,top=10,model=None,model_url=None,instruction_files=(),public=
         'blocked_steps':sum(1 for s in sessions for x in s.steps if x.blocked),
         'skipped_lines':sum(s.skipped_lines for s in sessions),
         'recurring_failed_steps':sum(len(v) for _,hits,_ in repeats for v in hits.values()),
+        'by_model':by_model(sessions,public),
         'recurring_count':len(rows),
         'fixable_count':len(fixable),
         # Mistakes with a fix come first, up to `top`; at least three without one are shown after them.
@@ -60,6 +62,18 @@ def build(sessions,top=10,model=None,model_url=None,instruction_files=(),public=
         'since':since_last(),
         'pending':len(state['pending']),'mode':st.mode(state)[0],
     }
+
+
+def by_model(sessions,public=False):
+    """Calls and failures per model, most calls first. Blocked calls and calls with no recorded outcome are left out."""
+    rows={}
+    for s in sessions:
+        for x in s.steps:
+            if x.ok is None or not x.model: continue
+            name=model_name(x.model) if public else x.model
+            row=rows.setdefault(name,{'model':name,'sessions':set(),'calls':0,'failed':0})
+            row['sessions'].add((s.source,s.id));row['calls']+=1;row['failed']+=x.ok is False
+    return sorted(({**r,'sessions':len(r['sessions'])} for r in rows.values()),key=lambda r:-r['calls'])
 
 
 def recurring_row(key,hits,fix,public=False,in_place=()):
@@ -130,6 +144,11 @@ def render(data,hook_installed=None):
     notes=[f"{number(data['blocked_steps'])} blocked by permissions or the user, not counted as failures"]*bool(data['blocked_steps'])
     notes+=[f"skipped {number(data['skipped_lines'])} unreadable log lines"]*bool(data['skipped_lines'])
     if notes: out.append(' · '.join(notes))
+    models=data.get('by_model') or []
+    if len(models)>1:
+        out.append('Failed calls by model: '+' · '.join(f"{short(m['model'],40)} {m['failed']/m['calls']:.1%} of {number(m['calls'])}" for m in models[:MODELS_SHOWN])
+                   +(f' · {len(models)-MODELS_SHOWN} more in --json' if len(models)>MODELS_SHOWN else ''))
+        out.append('  Not a ranking: each model did different work.')
     since=data.get('since') or {}
     if since.get('blocked_total'):
         if since.get('last_report'):

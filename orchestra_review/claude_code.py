@@ -58,7 +58,8 @@ def take(s,entry,pending):
         for part in message.get('content') or []:
             if isinstance(part,dict) and part.get('type')=='tool_use':
                 tool=str(part.get('name',''))
-                step=Step(index=len(s.steps)+1,tool=tool,kind=kind_of(tool),target=target_of(tool,part.get('input')),at=at)
+                step=Step(index=len(s.steps)+1,tool=tool,kind=kind_of(tool),target=target_of(tool,part.get('input')),at=at,
+                          model=model if isinstance(model,str) else None)
                 s.steps.append(step);pending[part.get('id')]=step
     elif kind=='user':
         content=message.get('content')

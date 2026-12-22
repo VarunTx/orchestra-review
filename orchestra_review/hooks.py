@@ -1,5 +1,5 @@
 """Claude Code hooks: block a known mistake before it runs, keep instruction files in step when a session ends,
-and, while the holdout is on, add the lessons to each session as it starts (see holdout.py).
+and, while the holdout is on, add the lessons to each session and subagent as it starts (see holdout.py).
 
 All hooks fail open. Any error, unreadable input or unknown fact lets the tool call through untouched:
 a broken hook must never stop the agent working."""
@@ -15,6 +15,7 @@ from .facts import blocks,holds
 PRE='pre-tool-use'
 END='session-end'
 START='session-start'
+SUBAGENT='subagent-start'
 
 
 def reason(entry):
@@ -45,15 +46,20 @@ def pre_tool_use(stdin=None,stdout=None):
     return 0
 
 
-def session_start(stdin=None,stdout=None):
+def session_start(stdin=None,stdout=None,lessons=holdout.session_start):
     """Prints nothing unless the holdout is on. A failure here means the session starts without the lessons and
     without a logged assignment, so `effect` leaves it out."""
     stdin,stdout=stdin or sys.stdin,stdout or sys.stdout
     try:
-        output=holdout.session_start(json.loads(stdin.read() or '{}'),st.load())
+        output=lessons(json.loads(stdin.read() or '{}'),st.load())
         if output: stdout.write(json.dumps(output))
     except Exception: pass  # fail open
     return 0
+
+
+def subagent_start(stdin=None,stdout=None):
+    """Prints nothing unless the holdout is on."""
+    return session_start(stdin,stdout,holdout.subagent_start)
 
 
 def session_end(collect):
@@ -78,7 +84,8 @@ def command(event):
 def entries():
     return {'PreToolUse':{'matcher':'Bash|Read','hooks':[{'type':'command','command':command(PRE),'timeout':15}]},
             'SessionEnd':{'hooks':[{'type':'command','command':command(END),'timeout':60}]},
-            'SessionStart':{'hooks':[{'type':'command','command':command(START),'timeout':15}]}}
+            'SessionStart':{'hooks':[{'type':'command','command':command(START),'timeout':15}]},
+            'SubagentStart':{'hooks':[{'type':'command','command':command(SUBAGENT),'timeout':15}]}}
 
 
 def ours(group):

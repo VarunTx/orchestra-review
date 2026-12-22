@@ -62,3 +62,13 @@ def test_cli_reads_codex(tmp_path,capsys):
     rollout(tmp_path/'codex'/'r.jsonl',[exec_call('c1','ls'),exec_output('c1',0,'x')])
     assert cli.main(['--source','codex','--codex-dir',str(tmp_path/'codex'),'--json'])==0
     assert json.loads(capsys.readouterr().out)['by_source']=={'codex':1}
+
+
+def test_each_call_is_credited_to_the_model_in_use_when_a_session_switches_back(tmp_path):
+    lines=[]
+    for i,model in enumerate(('gpt-a','gpt-b','gpt-a')):
+        lines+=[{'timestamp':T,'type':'turn_context','payload':{'model':model,'cwd':'/work/app'}},
+                {'timestamp':T,'type':'response_item','payload':{'type':'function_call','name':'shell','arguments':json.dumps({'command':['ls']}),'call_id':f'c{i}'}}]
+    path=tmp_path/'rollout-x.jsonl';path.write_text('\n'.join(map(json.dumps,lines)))
+    s=codex.read(path)
+    assert [x.model for x in s.steps]==['gpt-a','gpt-b','gpt-a'] and s.models==['gpt-a','gpt-b']

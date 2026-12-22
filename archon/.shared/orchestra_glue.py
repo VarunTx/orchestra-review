@@ -82,13 +82,14 @@ def does(lesson):
 
 def offer(pending,allowed=None,home=None):
     """What the attention wait shows, from `orchestra-review pending --json`: {count, skipped, summary, lessons,
-    options}. A lesson is offered only when every file it would go to is a user-level one."""
+    options}. A lesson is offered only when every file it would go to is a user-level one, and it was found on
+    this computer: one from the person's account has no evidence here to show."""
     allowed=user_files(home=home) if allowed is None else set(allowed)
     lessons,skipped=[],0
     for fid,p in (pending or {}).items():
         targets=[str(t) for t in p.get('targets') or []]
         line=plain(p.get('line'))
-        if not line or not targets or set(targets)-allowed or not option_id(fid): skipped+=1;continue
+        if not line or not targets or set(targets)-allowed or not option_id(fid) or p.get('source')=='account': skipped+=1;continue
         drafted=p.get('source')=='llm'
         lessons.append({'id':fid,'option':option_id(fid),'line':line,'source':'llm' if drafted else 'built-in',
                         'rule':'llm-draft' if drafted else plain(p.get('rule')) or 'other',
@@ -97,7 +98,7 @@ def offer(pending,allowed=None,home=None):
     drafted=sum(l['source']=='llm' for l in lessons)
     summary=f"{len(lessons)} proposed {'lesson is' if len(lessons)==1 else 'lessons are'} waiting"
     if lessons: summary+=f' ({len(lessons)-drafted} from built-in rules, {drafted} LLM-drafted)'
-    if skipped: summary+=f'; {skipped} more would go to a project file and can only be reviewed with `orchestra-review pending`'
+    if skipped: summary+=f'; {skipped} more would go to a project file or came from your account, and can only be reviewed with `orchestra-review pending`'
     options=[{'id':l['option'],'label':label(l),'does':does(l)} for l in lessons]
     options.append({'id':NONE,'label':'Approve none of these','does':'Writes nothing; every lesson stays pending.'})
     return {'count':len(lessons),'skipped':skipped,'summary':summary+'.','lessons':lessons,'options':options}
