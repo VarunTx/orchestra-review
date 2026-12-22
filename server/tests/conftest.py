@@ -46,7 +46,7 @@ def running():
 def service(running):
     """A clean database for each test, and its own address so that no test uses up another's rate limit."""
     with psycopg.connect(running.database,autocommit=True) as c: c.execute('TRUNCATE users RESTART IDENTITY CASCADE')
-    running.github.state.person={'id':1001,'login':'octo-sam'}
+    running.github.state.person,running.github.state.refuse={'id':1001,'login':'octo-sam'},None
     return running
 
 

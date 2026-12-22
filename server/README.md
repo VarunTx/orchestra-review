@@ -1,6 +1,6 @@
 # The account service
 
-The optional account behind `orchestra-review login`. It stores approved rules so another computer can be offered them. It never receives logs. [`templates/privacy.html`](account/templates/privacy.html) lists everything it stores, and has to stay true.
+The optional account behind `orchestra-review login`. It stores approved rules so another computer can be offered them. It never receives logs. It has run at https://account.varuntx.us since 2026-12-22. [`templates/privacy.html`](account/templates/privacy.html) lists everything it stores, and has to stay true.
 
 FastAPI, Postgres and GitHub sign-in. It is separate from the `orchestra-review` package, which keeps zero dependencies.
 
@@ -55,6 +55,7 @@ Then delete any account that was deleted after the backup was made: a restore br
 
 ## Not done yet
 
-- Not deployed. Real GitHub sign-in is untested: only the stand-in has been used.
-- `backup.sh` has not been run against the hosted database, and no restore has been tried.
-- The privacy page has to name any cookie that Cloudflare turns out to add.
+On 2026-12-22 these worked on the live service: GitHub sign-in in a browser and from the command line, `push`, `pull`, `logout`, and restoring a real backup into a throwaway database. The responses checked that day set no Cloudflare cookie; if that changes, the privacy page has to name it.
+
+- Not tried from two real computers: the second one was another folder on the same Mac.
+- Nothing raises an alarm when the service is down or a nightly backup fails.

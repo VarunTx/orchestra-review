@@ -288,7 +288,10 @@ def approve_main(argv):
     for source,word in named.items() if args.all else ():
         left=[i for i in byhand if state['pending'][i]['source']==source]
         if left: print(f"{len(left)} {word} {'line is' if len(left)==1 else 'lines are'} left for you to approve by id: {' '.join(left)}",file=sys.stderr)
-    if not ids: print('Nothing is waiting for review.' if args.all else 'Give an id from `orchestra-review pending`, or --all.',file=sys.stderr);return 0 if args.all else 1
+    if not ids:
+        if not args.all: print('Give an id from `orchestra-review pending`, or --all.',file=sys.stderr);return 1
+        if not byhand: print('Nothing is waiting for review.',file=sys.stderr)
+        return 0
     failed=0
     for fid in ids:
         refused=state['drafts'].get(fid) if fid not in state['pending'] else None

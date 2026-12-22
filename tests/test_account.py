@@ -174,7 +174,8 @@ def test_a_pulled_rule_waits_for_approval_by_id_even_in_auto_mode(server,capsys)
     assert 'FROM YOUR ACCOUNT' in out and JQ['line'] in out and not claude.exists()
     assert 'rests on: program-missing · jq · shell' in out  # the hook acts on this, so it is shown too
     assert cli.main(['pending'])==0 and 'FROM YOUR ACCOUNT' in capsys.readouterr().out
-    assert cli.main(['approve','--all'])==0 and not claude.exists() and '1 account line is left' in capsys.readouterr().err
+    assert cli.main(['approve','--all'])==0 and not claude.exists()
+    said=capsys.readouterr().err;assert '1 account line is left' in said and 'Nothing is waiting' not in said
     assert cli.main(['approve',JQ['id']])==0 and [f for f,_ in markers(claude)]==[JQ['id']]
     # Once approved it behaves like a rule found here: the hook blocks on its fact.
     assert hooks.decide({'tool_name':'Bash','tool_input':{'command':'jq . a.json'}},st.load())
