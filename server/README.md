@@ -35,6 +35,16 @@ docker build -f server/Dockerfile -t orchestra-review-account .
 
 Run one process: the rate limits are counted in memory. `/healthz` says the process is up and never touches the database, so a free database can sleep; `/readyz` also checks the database.
 
+## Back up and restore
+
+[`backup.sh`](backup.sh) saves a copy each night and keeps about a week of them. To restore one into an empty database:
+
+```sh
+docker run --rm -i -e DATABASE_URL postgres:18-alpine sh -c 'pg_restore --no-owner --exit-on-error -d "$DATABASE_URL"' < account-2026-01-31.dump
+```
+
+Then delete any account that was deleted after the backup was made: a restore brings it back.
+
 ## Design choices
 
 - **Nothing from the account is trusted by the command line.** Pulled rules become proposals that a person approves by id.
@@ -46,5 +56,5 @@ Run one process: the rate limits are counted in memory. `/healthz` says the proc
 ## Not done yet
 
 - Not deployed. Real GitHub sign-in is untested: only the stand-in has been used.
-- Backups, and a restore from one, need setting up with the hosted database.
-- The privacy page has to name the companies that host the service and its database once they are chosen, and any cookie that Cloudflare turns out to add.
+- `backup.sh` has not been run against the hosted database, and no restore has been tried.
+- The privacy page has to name any cookie that Cloudflare turns out to add.

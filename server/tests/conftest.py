@@ -54,7 +54,8 @@ def service(running):
 def browser(service,request):
     opened=[]
     def new(address=None):
-        client=httpx.Client(base_url=service.base,follow_redirects=True,headers={'X-Test-Address':address or f'{request.node.name}-{len(opened)}'})
+        # Keeping every connection open avoids a rare fault in httpx when many threads share one client and it closes spares.
+        client=httpx.Client(base_url=service.base,follow_redirects=True,limits=httpx.Limits(max_keepalive_connections=100),headers={'X-Test-Address':address or f'{request.node.name}-{len(opened)}'})
         opened.append(client);return client
     yield new
     for client in opened: client.close()
